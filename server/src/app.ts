@@ -14,6 +14,7 @@ import { registerAnalytics } from "./routes/analytics.ts";
 import { registerFaculty } from "./routes/faculty.ts";
 import { registerLive, sendScanRejection } from "./routes/live.ts";
 import { registerAdmin } from "./routes/admin.ts";
+import { registerPersonal } from "./routes/personal.ts";
 
 const CORS_ORIGIN = process.env.CORS_ORIGIN ?? "*";
 /** The Vite build of the frontend, served when present so one process can host both. */
@@ -40,6 +41,7 @@ export function createRouter(db: DB): Router {
   registerAnalytics(r, db);
   registerFaculty(r, db);
   registerLive(r, db);
+  registerPersonal(r, db);
   registerAdmin(r, db);
   return r;
 }

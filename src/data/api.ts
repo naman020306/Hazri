@@ -130,6 +130,8 @@ export interface Snapshot {
   classAvgAttendance: number;
   facultySummary: FacultySummary[];
   classRows: Record<string, ClassRow[]>;
+  /** students: built from their own subjects/timetable */
+  personal?: boolean;
   self: null | {
     idx: number;
     marks: Record<string, Mark>;
@@ -473,4 +475,44 @@ export const admin = {
   send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) {
     return api<T>(path, { method, body, token: adminAuth() });
   },
+};
+
+// ---------------------------------------------------------------- my subjects (personal tracker)
+
+export interface MySubject {
+  id: string;
+  name: string;
+  short: string;
+  code: string;
+  type: "theory" | "lab";
+  credits: number;
+  facultyName: string;
+  room: string;
+  color: string;
+  baseHeld: number;
+  baseAttended: number;
+}
+
+export interface MyDay {
+  date: string;
+  weekday: number;
+  holiday: string | null;
+  hours: { period: Period; subject: { id: string; short: string; name: string; color: string }; mark: "P" | "A" | "OD" | "C" | null }[];
+}
+
+export const mine = {
+  subjects: () => api<MySubject[]>("/api/me/subjects"),
+  addSubject: (s: Partial<MySubject> & { name: string; heldBefore?: number; attendedBefore?: number }) =>
+    api<{ subject: MySubject }>("/api/me/subjects", { body: s }),
+  editSubject: (id: string, s: Partial<MySubject> & { heldBefore?: number; attendedBefore?: number }) =>
+    api<{ subject: MySubject }>(`/api/me/subjects/${encodeURIComponent(id)}`, { method: "PATCH", body: s }),
+  deleteSubject: (id: string) => api<{ ok: true }>(`/api/me/subjects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  timetable: () => api<{ periods: Period[]; slots: { weekday: number; period: number; subject: string }[] }>("/api/me/timetable"),
+  setSlot: (weekday: number, period: number, subjectId: string | null) =>
+    api<{ ok: true }>("/api/me/timetable", { method: "PUT", body: { weekday, period, subjectId } }),
+  setTimetable: (slots: { weekday: number; period: number; subjectId: string | null }[], replace = false) =>
+    api<{ ok: true }>("/api/me/timetable", { method: "PUT", body: { slots, replace } }),
+  day: (date: string) => api<MyDay>(`/api/me/day?date=${date}`),
+  mark: (date: string, period: number, mark: "P" | "A" | "OD" | "C" | null) =>
+    api<{ day: MyDay }>("/api/me/attendance", { method: "PUT", body: { date, period, mark } }),
 };

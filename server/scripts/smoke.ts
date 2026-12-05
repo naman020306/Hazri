@@ -46,20 +46,22 @@ async function call(method: string, path: string, body?: unknown, token?: string
 const health = await call("GET", "/api/health");
 check(health.status === 200 && health.data.ok, "health");
 
-const snap = await call("GET", "/api/snapshot");
-check(snap.status === 200, "snapshot 200");
+// Class-wide snapshot (faculty view): students now get a personal snapshot instead.
+const facTok = (await call("POST", "/api/auth/demo", { role: "faculty", id: "f1" })).data.token as string;
+const snap = await call("GET", "/api/snapshot", undefined, facTok);
+check(snap.status === 200, "class snapshot 200");
 const s = snap.data;
 check(s.config.subjects.length === 8 && s.config.faculty.length === 6 && s.config.periods.length === 7, "snapshot config sizes");
 check(s.students.length === 60 && s.config.classSize === 60, "60 students");
-check(s.config.student.roll === "24CSE042" && s.config.student.initials === "NS", "logged-in student profile");
 check(s.sessions.length > 300, `sessions (${s.sessions.length})`);
-check(Object.keys(s.self.marks).length > 200, "self marks map");
-check(s.self.summary.every((r: any) => r.absent === r.held - r.attended), "absent = held - attended");
 check(Object.keys(s.classRows).length === 8 && s.classRows.CD.length === 60, "class rows per subject");
-check(s.self.patterns.ALL.byPeriod.length === 7 && s.self.patterns.CD, "hour-wise patterns");
+const classSum = (await call("GET", "/api/me/summary")).data;
+check(classSum.subjects.every((r: any) => r.absent === r.held - r.attended), "absent = held - attended");
+check((await call("GET", "/api/me/patterns")).data.byPeriod.length === 7, "hour-wise patterns");
+s.self = { nextTeachingDay: (await call("GET", "/api/me/next-teaching-day")).data };
 
 // The margin must be exact: skipping canSkip keeps you >= target, one more drops you below.
-for (const row of s.self.summary) {
+for (const row of classSum.subjects) {
   const { attended, held, margin } = row;
   const t = margin.target / 100;
   if (margin.standing === "short") {
@@ -70,6 +72,30 @@ for (const row of s.self.summary) {
     check(attended / (held + k) >= t && attended / (held + k + 1) < t, `${row.subject.id}: canSkip ${k} is exact`);
   }
 }
+
+// ---------------------------------------------------------------- personal subjects & timetable
+const mine0 = (await call("GET", "/api/snapshot")).data;
+check(mine0.personal === true && mine0.config.subjects.length === 0 && mine0.self.summary.length === 0, "student starts with no subjects (no demo subjects)");
+const os = await call("POST", "/api/me/subjects", { name: "Operating Systems", short: "OS", facultyName: "Dr. Rao", heldBefore: 20, attendedBefore: 15 });
+check(os.status === 200 && os.data.subject.id === "OS", "student adds a subject");
+await call("POST", "/api/me/subjects", { name: "Maths", short: "M3" });
+check((await call("POST", "/api/me/subjects", { name: "Bad", heldBefore: 2, attendedBefore: 5 })).status === 400, "attended <= held enforced");
+check((await call("PUT", "/api/me/timetable", { slots: [1, 2, 3, 4, 5].map((d) => ({ weekday: d, period: 1, subjectId: "OS" })).concat([{ weekday: 1, period: 2, subjectId: "M3" }]), replace: true })).data.slots.length === 6, "bulk timetable");
+const mine1 = (await call("GET", "/api/snapshot")).data;
+const osRow = mine1.self.summary.find((r: any) => r.subject.id === "OS");
+check(mine1.config.subjects.length === 2 && osRow.held === 20 && osRow.attended === 15 && osRow.remaining > 0, `own snapshot uses only own subjects (OS ${osRow.attended}/${osRow.held}, ${osRow.remaining} to go)`);
+const pastMon = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return d.toISOString().slice(0, 10); })();
+const dayR = await call("GET", "/api/me/day?date=" + pastMon);
+check(dayR.data.hours.length === 2, "day view shows the timetable hours");
+check((await call("PUT", "/api/me/attendance", { date: pastMon, period: 1, mark: "P" })).status === 200, "mark present");
+check((await call("PUT", "/api/me/attendance", { date: pastMon, period: 2, mark: "A" })).status === 200, "mark absent");
+const mine2 = (await call("GET", "/api/snapshot")).data;
+const os2 = mine2.self.summary.find((r: any) => r.subject.id === "OS");
+const m3 = mine2.self.summary.find((r: any) => r.subject.id === "M3");
+check(os2.held === 21 && os2.attended === 16 && m3.held === 1 && m3.attended === 0, "marks count in the 75% maths");
+check((await call("PUT", "/api/me/attendance", { date: "2099-01-01", period: 1, mark: "P" })).status === 400, "future days can't be marked");
+check((await call("DELETE", "/api/me/subjects/M3")).status === 200 && (await call("GET", "/api/snapshot")).data.config.subjects.length === 1, "delete subject");
+await call("DELETE", "/api/me/subjects/OS");
 
 const sum80 = await call("GET", "/api/me/summary?target=80");
 check(sum80.status === 200 && sum80.data.target === 80 && sum80.data.subjects[0].margin.target === 80, "custom target");
