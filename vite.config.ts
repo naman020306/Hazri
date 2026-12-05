@@ -4,6 +4,20 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Long-lived, separately cached chunks for the big libraries.
+        advancedChunks: {
+          groups: [
+            { name: "react", test: /node_modules[\/](react|react-dom|react-router|scheduler)[\/]/ },
+            { name: "charts", test: /node_modules[\/](recharts|d3-|victory-vendor)/ },
+            { name: "motion", test: /node_modules[\/](motion|framer-motion|motion-dom|motion-utils)[\/]/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     // Optional local backend (server/). Unused while the app runs on mock data.
