@@ -3,29 +3,23 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { MotionConfig, preloadFeatures } from "motion/react";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./lib/toast";
+import { registerPage, warmPagesInIdle } from "./lib/pages";
 // Pages load on demand: the first screen only downloads its own code.
-const loaders: (() => Promise<unknown>)[] = [];
-const page = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) => {
-  loaders.push(load);
+const page = <K extends string>(path: string, load: () => Promise<Record<K, () => ReactNode>>, name: K) => {
+  registerPage(path, load);
   return lazy(() => load().then((m) => ({ default: m[name] as () => ReactNode })));
 };
-
-/** Once the first screen is up and the browser is idle, fetch every page's code so later screens open instantly. */
-function prefetchPages() {
-  const idle = (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1200));
-  idle(() => loaders.forEach((l) => l().catch(() => {})));
-}
-const Dashboard = page(() => import("./pages/Dashboard"), "Dashboard");
-const HourWise = page(() => import("./pages/HourWise"), "HourWise");
-const Planner = page(() => import("./pages/Planner"), "Planner");
-const Calculator = page(() => import("./pages/Calculator"), "Calculator");
-const Marks = page(() => import("./pages/Marks"), "Marks");
-const ScanAttendance = page(() => import("./pages/ScanAttendance"), "ScanAttendance");
-const FacultyAnalysis = page(() => import("./pages/FacultyAnalysis"), "FacultyAnalysis");
-const LiveSession = page(() => import("./pages/LiveSession"), "LiveSession");
-const Admin = page(() => import("./pages/Admin"), "Admin");
-const Login = page(() => import("./pages/Login"), "Login");
-const MySubjects = page(() => import("./pages/MySubjects"), "MySubjects");
+const Dashboard = page("/", () => import("./pages/Dashboard"), "Dashboard");
+const HourWise = page("/hourwise", () => import("./pages/HourWise"), "HourWise");
+const Planner = page("/planner", () => import("./pages/Planner"), "Planner");
+const Calculator = page("/calculator", () => import("./pages/Calculator"), "Calculator");
+const Marks = page("/marks", () => import("./pages/Marks"), "Marks");
+const ScanAttendance = page("/scan", () => import("./pages/ScanAttendance"), "ScanAttendance");
+const FacultyAnalysis = page("/faculty", () => import("./pages/FacultyAnalysis"), "FacultyAnalysis");
+const LiveSession = page("/live", () => import("./pages/LiveSession"), "LiveSession");
+const Admin = page("/admin", () => import("./pages/Admin"), "Admin");
+const Login = page("/login", () => import("./pages/Login"), "Login");
+const MySubjects = page("/subjects", () => import("./pages/MySubjects"), "MySubjects");
 
 function PageLoading() {
   return (
@@ -56,8 +50,13 @@ export function App() {
   // sliding pill or drag isn't missed.
   useEffect(() => {
     preloadFeatures().catch(() => {});
-    prefetchPages();
   }, []);
+  // After sign-in (not on the login page), fetch the rest of that role's pages in idle time.
+  const version = useDataVersion();
+  const role = getSession()?.role;
+  useEffect(() => {
+    if (role) warmPagesInIdle(ROLE_PAGES[role]);
+  }, [role, version]);
 
   return (
     <MotionConfig reducedMotion="user">
