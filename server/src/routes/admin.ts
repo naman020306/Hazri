@@ -45,6 +45,25 @@ function bool(o: Record<string, unknown>, key: string): boolean | undefined {
   return v;
 }
 
+/** Optional email for Google sign-in: undefined = leave as is, null = unlink. Must be unused by any other account. */
+function emailParam(db: DB, o: Record<string, unknown>, self: { table: "students" | "faculty" | "admins"; key: string | number } | null): string | null | undefined {
+  if (!("email" in o)) return undefined;
+  const v = o.email;
+  if (v === null || v === "") return null;
+  if (typeof v !== "string" || v.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())) throw badRequest("email must be a valid address");
+  const email = v.trim().toLowerCase();
+  const owners = [
+    ["students", "idx", "SELECT idx AS k FROM students WHERE email = ? COLLATE NOCASE"],
+    ["faculty", "id", "SELECT id AS k FROM faculty WHERE email = ? COLLATE NOCASE"],
+    ["admins", "id", "SELECT id AS k FROM admins WHERE email = ? COLLATE NOCASE"],
+  ] as const;
+  for (const [table, , sql] of owners) {
+    const row = db.prepare(sql).get(email) as { k: string | number } | undefined;
+    if (row && !(self && self.table === table && String(self.key) === String(row.k))) throw conflict(`${email} is already linked to another account`);
+  }
+  return email;
+}
+
 function newPassword(): string {
   return randomBytes(6).toString("base64url");
 }
@@ -158,7 +177,7 @@ export function registerAdmin(router: Router, db: DB) {
     const b = base(db);
     const target = b.semester.targetDefault;
     const extra = new Map(
-      (db.prepare("SELECT idx, program, section, semester FROM students").all() as { idx: number; program: string; section: string; semester: number }[]).map(
+      (db.prepare("SELECT idx, program, section, semester, email FROM students").all() as { idx: number; program: string; section: string; semester: number; email: string | null }[]).map(
         (s) => [s.idx, s],
       ),
     );
@@ -211,6 +230,7 @@ export function registerAdmin(router: Router, db: DB) {
     const given = str(body, "password", { optional: true, max: 200 });
     const password = given || newPassword();
     const past = str(body, "pastClasses", { optional: true }) || "present";
+    const email = emailParam(db, body, null) ?? null;
     if (past !== "present" && past !== "absent") throw badRequest('pastClasses must be "present" or "absent"');
     if (db.prepare("SELECT 1 FROM students WHERE roll = ? COLLATE NOCASE").get(roll)) throw conflict(`Roll ${roll} already exists`);
     const ref = db.prepare("SELECT program, section, semester FROM students ORDER BY idx LIMIT 1").get() as
@@ -222,7 +242,7 @@ export function registerAdmin(router: Router, db: DB) {
 
     const out = write(ctx, "student.add", () => {
       const idx = Number((db.prepare("SELECT COALESCE(MAX(idx), -1) + 1 AS n FROM students").get() as { n: number }).n);
-      db.prepare("INSERT INTO students (idx, roll, name, program, section, semester, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      db.prepare("INSERT INTO students (idx, roll, name, program, section, semester, password_hash, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
         idx,
         roll,
         name,
@@ -230,6 +250,7 @@ export function registerAdmin(router: Router, db: DB) {
         section,
         semester,
         hashPassword(password),
+        email,
       );
       const backfilled = db
         .prepare(
@@ -252,7 +273,9 @@ export function registerAdmin(router: Router, db: DB) {
     const semester = num(body, "semester", { optional: true, min: 1, max: 12 });
     let password = str(body, "password", { optional: true, max: 200 });
     if (bool(body, "resetPassword")) password = newPassword();
+    const email = emailParam(db, body, { table: "students", key: st.idx });
     write(ctx, "student.edit", () => {
+      if (email !== undefined) db.prepare("UPDATE students SET email = ? WHERE idx = ?").run(email, st.idx);
       db.prepare(
         `UPDATE students SET name = COALESCE(?, name), program = COALESCE(?, program), section = COALESCE(?, section),
          semester = COALESCE(?, semester), password_hash = COALESCE(?, password_hash) WHERE idx = ?`,
@@ -278,7 +301,8 @@ export function registerAdmin(router: Router, db: DB) {
   r.get("/api/admin/faculty", (ctx) => {
     requireAdmin(ctx);
     const b = base(db);
-    return b.faculty.map((f) => ({ ...f, subjects: b.subjects.filter((s) => s.facultyId === f.id).map((s) => s.id) }));
+    const emails = new Map((db.prepare("SELECT id, email FROM faculty").all() as { id: string; email: string | null }[]).map((f) => [f.id, f.email]));
+    return b.faculty.map((f) => ({ ...f, email: emails.get(f.id) ?? null, subjects: b.subjects.filter((s) => s.facultyId === f.id).map((s) => s.id) }));
   });
 
   /** { id, name, designation?, experience?, color?, password? } */
@@ -290,6 +314,7 @@ export function registerAdmin(router: Router, db: DB) {
     const given = str(body, "password", { optional: true, max: 200 });
     const password = given || newPassword();
     if (db.prepare("SELECT 1 FROM faculty WHERE id = ?").get(id)) throw conflict(`Faculty ${id} already exists`);
+    const email = emailParam(db, body, null) ?? null;
     write(ctx, "faculty.add", () => {
       const ord = Number((db.prepare("SELECT COALESCE(MAX(ord), -1) + 1 AS n FROM faculty").get() as { n: number }).n);
       db.prepare(
@@ -305,6 +330,7 @@ export function registerAdmin(router: Router, db: DB) {
         hashPassword(password),
         ord,
       );
+      if (email) db.prepare("UPDATE faculty SET email = ? WHERE id = ?").run(email, id);
     }, () => ({ id, name }));
     return { ok: true, faculty: base(db).facultyById.get(id), ...(given ? {} : { password }) };
   });
@@ -317,7 +343,9 @@ export function registerAdmin(router: Router, db: DB) {
     const name = str(body, "name", { optional: true, max: 80 }).trim();
     let password = str(body, "password", { optional: true, max: 200 });
     if (bool(body, "resetPassword")) password = newPassword();
+    const email = emailParam(db, body, { table: "faculty", key: id });
     write(ctx, "faculty.edit", () => {
+      if (email !== undefined) db.prepare("UPDATE faculty SET email = ? WHERE id = ?").run(email, id);
       db.prepare(
         `UPDATE faculty SET name = COALESCE(?, name), initials = COALESCE(?, initials), designation = COALESCE(?, designation),
          experience = COALESCE(?, experience), color = COALESCE(?, color), password_hash = COALESCE(?, password_hash) WHERE id = ?`,
@@ -700,7 +728,7 @@ export function registerAdmin(router: Router, db: DB) {
 
   r.get("/api/admin/admins", (ctx) => {
     requireAdmin(ctx);
-    return db.prepare("SELECT id, name FROM admins ORDER BY id").all();
+    return db.prepare("SELECT id, name, email FROM admins ORDER BY id").all();
   });
 
   /** { id, name, password } */
@@ -711,21 +739,26 @@ export function registerAdmin(router: Router, db: DB) {
     if (db.prepare("SELECT 1 FROM admins WHERE id = ?").get(id)) throw conflict(`Admin ${id} already exists`);
     const password = str(body, "password", { max: 200 });
     if (password.length < 8) throw badRequest("Admin passwords need at least 8 characters");
+    const email = emailParam(db, body, null) ?? null;
     write(ctx, "admin.add", () => {
-      db.prepare("INSERT INTO admins (id, name, password_hash) VALUES (?, ?, ?)").run(id, str(body, "name", { max: 60 }), hashPassword(password));
+      db.prepare("INSERT INTO admins (id, name, password_hash, email) VALUES (?, ?, ?, ?)").run(id, str(body, "name", { max: 60 }), hashPassword(password), email);
     }, () => ({ id }));
     return { ok: true, id };
   });
 
-  /** Change a password: { password }. */
+  /** Change a password and/or the linked Google email: { password?, email? }. */
   r.patch("/api/admin/admins/:id", (ctx) => {
     const id = ctx.params.id;
     if (!db.prepare("SELECT 1 FROM admins WHERE id = ?").get(id)) throw notFound(`Unknown admin ${id}`);
-    const password = str(obj(ctx.body), "password", { max: 200 });
-    if (password.length < 8) throw badRequest("Admin passwords need at least 8 characters");
-    write(ctx, "admin.password", () => {
-      db.prepare("UPDATE admins SET password_hash = ? WHERE id = ?").run(hashPassword(password), id);
-    }, () => ({ id }));
+    const body = obj(ctx.body);
+    const password = str(body, "password", { optional: true, max: 200 });
+    if (password && password.length < 8) throw badRequest("Admin passwords need at least 8 characters");
+    const email = emailParam(db, body, { table: "admins", key: id });
+    if (!password && email === undefined) throw badRequest("Send a password and/or an email");
+    write(ctx, "admin.edit", () => {
+      if (password) db.prepare("UPDATE admins SET password_hash = ? WHERE id = ?").run(hashPassword(password), id);
+      if (email !== undefined) db.prepare("UPDATE admins SET email = ? WHERE id = ?").run(email, id);
+    }, () => ({ id, email: email ?? undefined }));
     return { ok: true };
   });
 

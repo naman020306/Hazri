@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, useLocation, useOutlet } from "react-router";
+import { NavLink, useLocation, useNavigate, useOutlet } from "react-router";
 import { AnimatePresence, LayoutGroup, motion, useScroll, useSpring } from "motion/react";
 import {
   Bell,
@@ -17,8 +17,9 @@ import {
   X,
   type LucideIcon,
   ShieldCheck,
+  LogOut,
 } from "lucide-react";
-import { CURRENT_WEEK, DATA_NOTE, DATA_SOURCE, SELF_SUMMARY, SEMESTER, STUDENT, TODAY, useDataVersion } from "../data/source";
+import { CURRENT_WEEK, DATA_NOTE, DATA_SOURCE, SELF_SUMMARY, SEMESTER, STUDENT, TODAY, getSession, signOut, useDataVersion } from "../data/source";
 import { daysBetween, fmtDate } from "../lib/dates";
 import { standing } from "../lib/attendance";
 import { useTheme } from "../lib/theme";
@@ -86,7 +87,21 @@ function Logo() {
   );
 }
 
+/** Menu groups for whoever is signed in (everything on the offline demo). */
+function navFor(role: string | undefined) {
+  if (role === "student") return NAV.filter((g) => g.heading === "Student");
+  if (role === "faculty") return NAV.filter((g) => g.heading === "Faculty");
+  if (role === "admin") return NAV.filter((g) => g.heading !== "Student");
+  return NAV;
+}
+
 function SidebarContent({ group, onNavigate }: { group: string; onNavigate?: () => void }) {
+  const session = getSession();
+  const navigate = useNavigate();
+  const who = session && session.role !== "student"
+    ? { name: session.name, sub: session.role === "admin" ? "Administrator" : `Faculty · ${session.id}` }
+    : { name: STUDENT.name, sub: `${STUDENT.roll} · ${STUDENT.section}` };
+  const initials = who.name.replace(/^(dr|prof).?s+/i, "").split(/s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const totalDays = daysBetween(SEMESTER.start, SEMESTER.end) || 1;
   const elapsed = Math.min(totalDays, Math.max(0, daysBetween(SEMESTER.start, TODAY)));
   const left = Math.max(0, daysBetween(TODAY, SEMESTER.end));
@@ -97,7 +112,7 @@ function SidebarContent({ group, onNavigate }: { group: string; onNavigate?: () 
           <Logo />
         </div>
         <nav className="flex-1 space-y-6 overflow-y-auto px-3">
-          {NAV.map((g, gi) => (
+          {navFor(session?.role).map((g, gi) => (
             <div key={g.heading}>
               <p className="px-3 pb-2 text-[11px] font-bold tracking-wider text-muted uppercase">{g.heading}</p>
               <div className="space-y-0.5">
@@ -165,13 +180,27 @@ function SidebarContent({ group, onNavigate }: { group: string; onNavigate?: () 
             <p className="mt-2 text-[11.5px] text-muted">Classes end in {left} days</p>
           </div>
           <div className="flex items-center gap-3 rounded-2xl px-2 py-1">
-            <Avatar initials={STUDENT.initials} color="linear-gradient(135deg,#6366f1,#a855f7)" size={36} />
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-bold text-ink">{STUDENT.name}</p>
-              <p className="truncate text-xs text-muted">
-                {STUDENT.roll} · {STUDENT.section}
-              </p>
+            <Avatar initials={initials} color="linear-gradient(135deg,#6366f1,#a855f7)" size={36} />
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-sm font-bold text-ink">{who.name}</p>
+              <p className="truncate text-xs text-muted">{who.sub}</p>
             </div>
+            {session && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={() => {
+                  signOut();
+                  onNavigate?.();
+                  navigate("/login", { replace: true });
+                }}
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut size={16} />
+              </motion.button>
+            )}
           </div>
         </div>
       </div>
@@ -264,7 +293,7 @@ export function Layout() {
               <Logo />
             </div>
             <p className="hidden text-sm font-medium text-muted lg:block">
-              {STUDENT.program} · {STUDENT.section} · {SEMESTER.label}
+              {getSession() && getSession()!.role !== "student" ? SEMESTER.label : `${STUDENT.program} · ${STUDENT.section} · ${SEMESTER.label}`}
             </p>
             <div className="ml-auto flex items-center gap-2">
               <span

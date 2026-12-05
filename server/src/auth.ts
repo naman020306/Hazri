@@ -7,7 +7,7 @@
  *  - AUTH_REQUIRED=1: every /api call except login needs a token, and
  *    students only see their own data plus anonymised class figures.
  */
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { DB } from "./db.ts";
 import { getMeta, setMeta } from "./db.ts";
 
@@ -46,6 +46,12 @@ export function authSecret(db: DB): Buffer {
   if (secretCache) return secretCache;
   if (process.env.AUTH_SECRET) {
     secretCache = Buffer.from(process.env.AUTH_SECRET);
+    return secretCache;
+  }
+  if (process.env.VERCEL) {
+    // Serverless instances each have their own throwaway DB, so a per-DB secret would log people out
+    // whenever Vercel switches instance. Derive a stable one; set AUTH_SECRET for anything real.
+    secretCache = createHash("sha256").update(`hazri-demo:${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "hazri"}`).digest();
     return secretCache;
   }
   let stored = getMeta<string>(db, "authSecret");

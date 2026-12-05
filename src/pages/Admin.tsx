@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
+  AtSign,
   BookOpen,
   CalendarDays,
   CalendarOff,
@@ -23,7 +24,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { DATA_SOURCE, PERIODS, refreshData } from "../data/source";
+import { DATA_SOURCE, PERIODS, getSession, refreshData, signOut } from "../data/source";
 import { ApiError, admin } from "../data/api";
 import { fmtTime } from "../lib/dates";
 import { useToast } from "../lib/toast";
@@ -50,6 +51,7 @@ interface Faculty {
   color: string;
   initials: string;
   subjects: string[];
+  email: string | null;
 }
 interface Component {
   key: string;
@@ -96,6 +98,7 @@ interface StudentRow {
   internal: number;
   shortIn: string[];
   deviceBound: boolean;
+  email: string | null;
 }
 interface StudentDetail {
   attendance: { subjects: { subject: Subject; attended: number; held: number; percent: number; margin: { canSkip: number; mustAttend: number | null; standing: string } }[] };
@@ -210,6 +213,11 @@ export function Admin() {
 
   useEffect(() => {
     if (DATA_SOURCE !== "api") return;
+    const s = getSession();
+    if (s?.role === "admin") {
+      setName(s.name);
+      return;
+    }
     (async () => {
       const existing = await admin.whoami();
       if (existing) return setName(existing);
@@ -254,6 +262,11 @@ export function Admin() {
             className={ghostBtn}
             onClick={() => {
               admin.signOut();
+              if (getSession()) {
+                signOut();
+                window.location.assign("/login");
+                return;
+              }
               setName(null);
               setNeedsLogin(true);
             }}
@@ -492,6 +505,15 @@ function StudentsTab() {
                       );
                       if (x?.password) setSecret(`${r.roll}'s new password: ${x.password}`);
                     }}
+                    onEmail={() => {
+                      const v = window.prompt(`Google email for ${r.roll} ${r.name} (leave empty to unlink)`, r.email ?? "");
+                      if (v === null) return;
+                      void run(
+                        () => admin.send("PATCH", `/api/admin/students/${r.roll}`, { email: v.trim() || null }),
+                        v.trim() ? `${r.roll} can now sign in with Google as ${v.trim()}` : `Unlinked ${r.roll}'s Google email`,
+                        reload,
+                      );
+                    }}
                     onRemove={() => {
                       if (window.confirm(`Remove ${r.roll} ${r.name} and all their attendance and marks? This can't be undone.`)) {
                         void run(() => admin.send("DELETE", `/api/admin/students/${r.roll}`), `Removed ${r.roll}`, reload);
@@ -515,6 +537,7 @@ function StudentRowView({
   busy,
   onReset,
   onRemove,
+  onEmail,
 }: {
   row: StudentRow;
   open: boolean;
@@ -522,6 +545,7 @@ function StudentRowView({
   busy: boolean;
   onReset: () => void;
   onRemove: () => void;
+  onEmail: () => void;
 }) {
   const { data } = useLoad<StudentDetail>(open ? `/api/admin/students/${row.roll}` : null);
   const tone = row.shortIn.length ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400";
@@ -549,6 +573,15 @@ function StudentRowView({
         <td className="px-3 py-2.5">{row.deviceBound ? <Smartphone size={15} className="text-emerald-500" /> : <span className="text-muted">—</span>}</td>
         <td className="px-5 py-2.5">
           <div className="flex justify-end gap-1.5">
+            <button
+              type="button"
+              className={cx(ghostBtn, "px-2.5 py-1.5 text-xs", row.email && "border-emerald-500/40 text-emerald-600 dark:text-emerald-400")}
+              onClick={onEmail}
+              disabled={busy}
+              title={row.email ? `Google sign-in: ${row.email}` : "Link a Google email"}
+            >
+              <AtSign size={13} />
+            </button>
             <button type="button" className={cx(ghostBtn, "px-2.5 py-1.5 text-xs")} onClick={onReset} disabled={busy} title="Reset password">
               <KeyRound size={13} />
             </button>
@@ -960,6 +993,19 @@ function CatalogTab() {
                   {f.designation} · {f.subjects.length ? f.subjects.join(", ") : "no subjects"}
                 </p>
               </div>
+              <button
+                type="button"
+                className={cx(ghostBtn, "px-2.5", f.email && "border-emerald-500/40 text-emerald-600 dark:text-emerald-400")}
+                disabled={busy}
+                title={f.email ? `Google sign-in: ${f.email}` : "Link a Google email"}
+                onClick={() => {
+                  const v = window.prompt(`Google email for ${f.name} (leave empty to unlink)`, f.email ?? "");
+                  if (v === null) return;
+                  void run(() => admin.send("PATCH", `/api/admin/faculty/${f.id}`, { email: v.trim() || null }), v.trim() ? `${f.name} can now sign in with Google` : "Unlinked", reloadAll);
+                }}
+              >
+                <AtSign size={14} />
+              </button>
               <button
                 type="button"
                 className={cx(ghostBtn, "px-2.5")}
