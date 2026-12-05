@@ -136,6 +136,12 @@ export function Login() {
             <Segmented<Who>
               value={who}
               onChange={(w) => {
+                // Each role has its own kind of ID: start that form empty.
+                if (w !== who) {
+                  setId("");
+                  setPassword("");
+                }
+                if (w !== "student") setSignup(false);
                 setWho(w);
                 setError("");
               }}

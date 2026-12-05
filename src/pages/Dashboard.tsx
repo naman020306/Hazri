@@ -144,8 +144,9 @@ export function Dashboard() {
   const short = SELF_SUMMARY.filter((s) => standing(s.attended, s.held, TARGET) === "short");
   const safeCount = SELF_SUMMARY.length - short.length;
   const trend = selfWeeklyTrend();
-  const cgpa =
-    PAST_SEMESTERS.reduce((a, s) => a + s.sgpa * s.credits, 0) / PAST_SEMESTERS.reduce((a, s) => a + s.credits, 0);
+  const pastCredits = PAST_SEMESTERS.reduce((a, s) => a + s.credits, 0);
+  // New students have no past semesters yet: no CGPA rather than NaN.
+  const cgpa = pastCredits ? PAST_SEMESTERS.reduce((a, s) => a + s.sgpa * s.credits, 0) / pastCredits : null;
   const tone = STANDING_META[overallStanding];
 
   return (
@@ -260,7 +261,7 @@ export function Dashboard() {
             value={<AnimatedNumber value={short.length} />}
             sub={short.length ? "Open the 75% planner" : "Nothing to fix"}
           />
-          <StatTile icon={GraduationCap} tone="sky" label="CGPA" value={<AnimatedNumber value={cgpa} decimals={2} />} sub={`after ${PAST_SEMESTERS.length} semesters`} />
+          <StatTile icon={GraduationCap} tone="sky" label="CGPA" value={cgpa === null ? "—" : <AnimatedNumber value={cgpa} decimals={2} />} sub={cgpa === null ? "no past semesters yet" : `after ${PAST_SEMESTERS.length} semesters`} />
         </div>
       </RevealGroup>
 
