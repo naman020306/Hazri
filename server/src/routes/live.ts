@@ -23,7 +23,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { DB } from "../db.ts";
 import { bumpVersion, transaction } from "../db.ts";
-import { AUTH_REQUIRED } from "../auth.ts";
 import { HttpError, badRequest, conflict, forbidden, notFound, num, obj, sendJson, str, type Router } from "../http.ts";
 import { requireFaculty, requireStudent, requireTeaches, requireUser, teaches } from "../guards.ts";
 import { addDays, iso, minutesNow, toMinutes } from "../lib/dates.ts";
@@ -35,7 +34,7 @@ const DEFAULT_ROTATE_S = 10;
 const GRACE_MS = Number(process.env.QR_GRACE_S ?? 20) * 1000;
 /** Typed codes are recognised this far back, so an old one reads "expired", not "unknown". */
 const LOOKBACK_MS = 5 * 60_000;
-const STRICT = AUTH_REQUIRED || process.env.QR_STRICT === "1";
+const STRICT = process.env.QR_STRICT === "1";
 const DEFAULT_RADIUS_M = Number(process.env.GEOFENCE_RADIUS_M ?? 60);
 const CAMPUS =
   process.env.CAMPUS_LAT && process.env.CAMPUS_LNG ? { lat: Number(process.env.CAMPUS_LAT), lng: Number(process.env.CAMPUS_LNG) } : null;
@@ -232,7 +231,7 @@ export function registerLive(r: Router, db: DB) {
     const rotateS = num(body, "rotateSeconds", { optional: true, min: 5, max: 60 }) ?? DEFAULT_ROTATE_S;
     const simulate = body.simulateCrowd === true;
     if ((lat === undefined) !== (lng === undefined)) throw badRequest("Send both lat and lng, or neither");
-    if (simulate && AUTH_REQUIRED) throw forbidden("simulateCrowd is a demo-mode feature");
+    if (simulate && STRICT) throw forbidden("simulateCrowd is off when QR_STRICT=1");
 
     const s = sessionWithPeriod(db, sessionId);
     requireTeaches(db, fid, s.subject);

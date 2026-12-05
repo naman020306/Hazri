@@ -27,7 +27,67 @@ const env = import.meta.env;
 export const API_BASE: string = String(env.VITE_API_URL ?? "").replace(/\/+$/, "");
 const USE_MOCK = env.VITE_DATA === "mock";
 /** A sleeping free-tier host can take a while to wake; a same-origin API answers fast or not at all. */
-const SNAPSHOT_TIMEOUT_MS = API_BASE ? 45_000 : 4_000;
+const SNAPSHOT_TIMEOUT_MS = API_BASE ? 45_000 : 8_000;
+
+// ---------------------------------------------------------------- session (who is signed in)
+
+export type Role = "student" | "faculty" | "admin";
+export interface AuthSession {
+  token: string;
+  role: Role;
+  /** student roll, faculty id or admin id */
+  id: string;
+  name: string;
+  email?: string;
+}
+
+const SESSION_KEY = "hazri-session";
+let session: AuthSession | null = (() => {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as AuthSession) : null;
+  } catch {
+    return null;
+  }
+})();
+
+export function getSession(): AuthSession | null {
+  return session;
+}
+
+export function setSession(s: AuthSession | null): void {
+  session = s;
+  try {
+    if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // private mode: keep it in memory
+  }
+}
+
+interface AuthReply {
+  token: string;
+  user: { role: Role; id?: string; roll?: string; name: string; email?: string };
+}
+
+function sessionFrom(r: AuthReply): AuthSession {
+  return { token: r.token, role: r.user.role, id: r.user.roll ?? r.user.id ?? "", name: r.user.name, email: r.user.email };
+}
+
+export const auth = {
+  /** What the sign-in screen can offer (Google only when the server has a client ID). */
+  config: () => api<{ googleClientId: string | null; authRequired: boolean; demoLogins: boolean }>("/api/auth/config", { token: "" }),
+  async password(id: string, password: string): Promise<AuthSession> {
+    const s = sessionFrom(await api<AuthReply>("/api/auth/login", { body: { id, password }, token: "" }));
+    setSession(s);
+    return s;
+  },
+  async google(credential: string): Promise<AuthSession> {
+    const s = sessionFrom(await api<AuthReply>("/api/auth/google", { body: { credential }, token: "" }));
+    setSession(s);
+    return s;
+  },
+};
 
 // ---------------------------------------------------------------- shapes
 
@@ -226,7 +286,7 @@ export async function api<T>(
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers: {
         ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...((init.token ?? session?.token) ? { Authorization: `Bearer ${init.token ?? session?.token}` } : {}),
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: ctrl.signal,
@@ -243,16 +303,23 @@ export async function api<T>(
   }
 }
 
-export async function fetchSnapshot(): Promise<{ snapshot: Snapshot; reason?: undefined } | { snapshot: null; reason: string }> {
-  if (USE_MOCK) return { snapshot: null, reason: "VITE_DATA=mock" };
+export async function fetchSnapshot(): Promise<
+  { snapshot: Snapshot; reason?: undefined; needsLogin?: false } | { snapshot: null; reason: string; needsLogin: boolean }
+> {
+  if (USE_MOCK) return { snapshot: null, reason: "VITE_DATA=mock", needsLogin: false };
   try {
     const s = await api<Snapshot>("/api/snapshot", { timeoutMs: SNAPSHOT_TIMEOUT_MS });
-    if (!s?.config || !Array.isArray(s.sessions)) return { snapshot: null, reason: "unexpected response from /api/snapshot" };
+    if (!s?.config || !Array.isArray(s.sessions)) return { snapshot: null, reason: "unexpected response from /api/snapshot", needsLogin: false };
     return { snapshot: s };
   } catch (e) {
+    // The API is there but wants a (fresh) sign-in.
+    if (e instanceof ApiError && e.status === 401) {
+      setSession(null);
+      return { snapshot: null, reason: e.message, needsLogin: true };
+    }
     const reason =
       e instanceof ApiError ? (e.code === "not_json" ? "no API at /api" : e.message) : e instanceof DOMException ? "API timed out" : String(e);
-    return { snapshot: null, reason };
+    return { snapshot: null, reason, needsLogin: false };
   }
 }
 
@@ -296,6 +363,7 @@ const facultyTokens = new Map<string, string>();
 
 /** Demo mode has no faculty login screen: sign in as the subject's faculty behind the scenes. */
 async function facultyToken(facultyId: string): Promise<string> {
+  if (session && (session.role === "admin" || (session.role === "faculty" && session.id === facultyId))) return session.token;
   const cached = facultyTokens.get(facultyId);
   if (cached) return cached;
   const r = await api<{ token: string }>("/api/auth/demo", { body: { role: "faculty", id: facultyId } });
@@ -363,6 +431,11 @@ function keepAdminToken(token: string | null) {
   }
 }
 
+/** The signed-in admin's token, else one from the admin panel's own (demo) sign-in. */
+function adminAuth(): string | undefined {
+  return session?.role === "admin" ? session.token : (adminToken ?? undefined);
+}
+
 export const admin = {
   /** Already signed in (token still valid)? Resolves the admin's name, or null. */
   async whoami(): Promise<string | null> {
@@ -392,9 +465,9 @@ export const admin = {
     keepAdminToken(null);
   },
   get<T>(path: string) {
-    return api<T>(path, { token: adminToken ?? undefined });
+    return api<T>(path, { token: adminAuth() });
   },
   send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) {
-    return api<T>(path, { method, body, token: adminToken ?? undefined });
+    return api<T>(path, { method, body, token: adminAuth() });
   },
 };

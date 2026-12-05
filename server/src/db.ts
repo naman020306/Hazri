@@ -210,6 +210,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
 const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "live_sessions", column: "rotate_ms", ddl: "ALTER TABLE live_sessions ADD COLUMN rotate_ms INTEGER NOT NULL DEFAULT 10000" },
   { table: "live_sessions", column: "simulate", ddl: "ALTER TABLE live_sessions ADD COLUMN simulate INTEGER NOT NULL DEFAULT 0" },
+  // Google sign-in matches an account by its email.
+  { table: "students", column: "email", ddl: "ALTER TABLE students ADD COLUMN email TEXT" },
+  { table: "faculty", column: "email", ddl: "ALTER TABLE faculty ADD COLUMN email TEXT" },
+  { table: "admins", column: "email", ddl: "ALTER TABLE admins ADD COLUMN email TEXT" },
 ];
 
 export type DB = DatabaseSync;
@@ -223,6 +227,9 @@ export function openDb(path = process.env.DB_PATH ?? resolve(SERVER_ROOT, "data"
   for (const m of MIGRATIONS) {
     const cols = db.prepare(`PRAGMA table_info(${m.table})`).all() as { name: string }[];
     if (!cols.some((c) => c.name === m.column)) db.exec(m.ddl);
+  }
+  for (const t of ["students", "faculty", "admins"]) {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_email ON ${t}(email COLLATE NOCASE) WHERE email IS NOT NULL`);
   }
   return db;
 }

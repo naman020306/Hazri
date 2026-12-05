@@ -6,3 +6,4 @@ dist
 # local tooling
 .claude/
 *.tsbuildinfo
+.vercel/

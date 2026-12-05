@@ -56,7 +56,7 @@ have a throwaway disk, so a demo database reseeds itself on every restart.
 |---|---|
 | `npm run dev` / `npm start` | API on `PORT` (default 4000); seeds `data/hazri.db` on first run |
 | `npm run seed` | Wipe and regenerate the demo section relative to today |
-| `npm run smoke` | Boots the API on an in-memory DB and checks 111 behaviours end to end |
+| `npm run smoke` | Boots the API on an in-memory DB and checks 125 behaviours end to end |
 | `npm run parity` | Compares the backend with the frontend mock, value by value |
 | `npm run typecheck` | `tsc` over server code |
 
@@ -75,6 +75,8 @@ have a throwaway disk, so a demo database reseeds itself on every restart.
 | `QR_GRACE_S` | `20` | How long a QR code/typed code is still accepted after it leaves the screen |
 | `QR_STRICT` | off | Strict QR timing without requiring auth |
 | `DEMO_STUDENT_PASSWORD`, `DEMO_FACULTY_PASSWORD` | `student123`, `faculty123` | Seeded demo passwords |
+| `GOOGLE_CLIENT_ID` | unset | OAuth Web client ID; enables Continue with Google |
+| `ADMIN_EMAILS` | unset | Google emails that may sign in as the admin |
 | `ADMIN_PASSWORD` | `admin123` | Password of the `admin` account created when no admin exists. Change it in production |
 
 ### Demo mode vs real mode
@@ -88,6 +90,37 @@ or sign in with an ID and password. Demo IDs are the student rolls
 With `AUTH_REQUIRED=1` the demo shortcuts are off, students only see
 their own records (classmates in class lists become "Student N"), and QR codes
 can only be opened from 10 minutes before a period until it ends.
+
+## Sign-in and Google
+
+The frontend opens on a sign-in page whenever it's talking to this API: password sign-in
+(student roll, faculty id or admin id), **Continue with Google**, and one-click demo accounts.
+Each role only sees its own pages (students: their attendance, planner, marks and QR scan;
+faculty: Live QR and analytics; admins: everything faculty see plus the Admin panel).
+
+Google sign-in:
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client ID of type **Web
+   application**. Add your site origins under *Authorized JavaScript origins*, e.g. `http://localhost:5173` and
+   `https://hazri.vercel.app`.
+2. Give the server that client ID as `GOOGLE_CLIENT_ID` (it's public, not a secret). The Google button appears
+   automatically.
+3. Link people to their Google email: in the Admin panel use the @ button on a student or faculty row, or
+   `PATCH /api/admin/students/:roll { "email": "…" }`. Emails in `ADMIN_EMAILS` (comma-separated) sign in as
+   the admin.
+
+`POST /api/auth/google { credential }` verifies the Google ID token (RS256 signature against Google's published
+keys, audience = your client ID, issuer, expiry, verified email) without any SDK.
+
+## Deploying on Vercel
+
+`vercel.json` runs `npm run build:vercel`, which writes Vercel's Build Output: the Vite site as static files and
+the whole API bundled into one Node function serving `/api/*` (`scripts/build-vercel.mjs`,
+`server/src/vercel.ts`). On Vercel, sign-in is required by default (`AUTH_REQUIRED=1`).
+
+Know the limits of a serverless demo: each function instance keeps its own SQLite file in `/tmp`, seeded with
+the demo section on a cold start. Changes (scans, marks, admin edits) last only as long as that instance does,
+and two instances don't share them. For real use, run the server on a host with a disk (Render, Railway, a VPS),
+or move storage to a hosted database. Set `AUTH_SECRET` in the Vercel project for anything beyond a demo.
 
 ## Conventions
 

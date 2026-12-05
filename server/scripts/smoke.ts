@@ -11,6 +11,7 @@ import { seedDemo } from "../src/seed/seed.ts";
 import { createHandler } from "../src/app.ts";
 import { resetClock } from "../src/clock.ts";
 import { advanceCrowd } from "../src/crowd.ts";
+import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 
 const db = openDb(":memory:");
 seedDemo(db, new Date());
@@ -285,6 +286,44 @@ check((await call("DELETE", `/api/admin/leaves/24CSE001/${heldCD.date}`, undefin
 const aud = await call("GET", "/api/admin/audit", undefined, at);
 check(aud.data.length >= 15 && aud.data[0].actor === "admin", `audit log (${aud.data.length} entries)`);
 check((await call("GET", "/api/admin/export", undefined, at)).data.students.length === 61, "export");
+
+// ---------------------------------------------------------------- Google sign-in (with a stand-in for Google's keys)
+
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwk = { ...(publicKey.export({ format: "jwk" }) as object), kid: "test-kid", alg: "RS256", use: "sig" };
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: any, init?: any) =>
+  String(input).startsWith("https://www.googleapis.com/oauth2/v3/certs")
+    ? new Response(JSON.stringify({ keys: [jwk] }), { headers: { "Content-Type": "application/json" } })
+    : realFetch(input, init)) as typeof fetch;
+process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com";
+const googleToken = (claims: Record<string, unknown>) => {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = b64({ alg: "RS256", kid: "test-kid", typ: "JWT" });
+  const body = b64({ iss: "https://accounts.google.com", aud: process.env.GOOGLE_CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 600, email_verified: true, sub: "1", ...claims });
+  return `${head}.${body}.${cryptoSign("RSA-SHA256", Buffer.from(`${head}.${body}`), privateKey).toString("base64url")}`;
+};
+
+check((await call("GET", "/api/auth/config")).data.googleClientId === process.env.GOOGLE_CLIENT_ID, "auth config exposes the Google client id");
+let g = await call("POST", "/api/auth/google", { credential: googleToken({ email: "ishita@example.com", name: "Ishita" }) });
+check(g.status === 401 && /No Hazri account/.test(g.data.error.message), "unlinked Google email is refused with a hint");
+check((await call("PATCH", "/api/admin/students/24CSE001", { email: "Ishita@Example.com" }, at)).status === 200, "admin links a Google email to a student");
+g = await call("POST", "/api/auth/google", { credential: googleToken({ email: "ishita@example.com", name: "Ishita" }) });
+check(g.status === 200 && g.data.user.role === "student" && g.data.user.roll === "24CSE001", "Google sign-in finds the student (case-insensitive)");
+check((await call("GET", "/api/me", undefined, g.data.token)).data.roll === "24CSE001", "Google token works for the student's own data");
+check((await call("PATCH", "/api/admin/faculty/f2", { email: "ishita@example.com" }, at)).status === 409, "an email can belong to only one account");
+check((await call("PATCH", "/api/admin/faculty/f2", { email: "rao@example.com" }, at)).status === 200, "link faculty email");
+g = await call("POST", "/api/auth/google", { credential: googleToken({ email: "rao@example.com" }) });
+check(g.status === 200 && g.data.user.role === "faculty" && g.data.user.id === "f2", "Google sign-in as faculty");
+check((await call("POST", "/api/auth/google", { credential: googleToken({ email: "rao@example.com", aud: "someone-else" }) })).status === 401, "token for another app rejected");
+check((await call("POST", "/api/auth/google", { credential: googleToken({ email: "rao@example.com", exp: 1000 }) })).status === 401, "expired Google token rejected");
+check((await call("POST", "/api/auth/google", { credential: googleToken({ email: "rao@example.com" }).slice(0, -4) + "AAAA" })).status === 401, "tampered Google token rejected");
+check((await call("POST", "/api/auth/google", { credential: googleToken({ email: "rao@example.com", email_verified: false }) })).status === 401, "unverified email rejected");
+process.env.ADMIN_EMAILS = "owner@example.com";
+g = await call("POST", "/api/auth/google", { credential: googleToken({ email: "owner@example.com" }) });
+check(g.status === 200 && g.data.user.role === "admin", "ADMIN_EMAILS bootstraps the first admin");
+check((await call("PATCH", "/api/admin/students/24CSE001", { email: "not-an-email" }, at)).status === 400, "email format checked");
+globalThis.fetch = realFetch;
 
 check((await call("DELETE", "/api/admin/subjects/OS", undefined, at)).status === 200, "remove subject");
 check((await call("DELETE", "/api/admin/faculty/f7", undefined, at)).status === 200, "remove faculty");

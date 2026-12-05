@@ -17,7 +17,7 @@
 import { useSyncExternalStore } from "react";
 import * as cfg from "./config";
 import * as gen from "./generate";
-import { fetchSnapshot, type Snapshot } from "./api";
+import { auth, fetchSnapshot, getSession, setSession, type AuthSession, type Snapshot } from "./api";
 import { addDays, fromIso, iso } from "../lib/dates";
 import { pct } from "../lib/attendance";
 
@@ -25,7 +25,8 @@ import { pct } from "../lib/attendance";
 // the local exports below take precedence over these for the data names.
 export * from "./config";
 export * from "./generate";
-export type { Margin } from "./api";
+export type { AuthSession, Margin, Role } from "./api";
+export { getSession } from "./api";
 
 type SubjectId = cfg.SubjectId;
 
@@ -35,6 +36,8 @@ export let DATA_SOURCE: "api" | "mock" = "mock";
 /** Why the mock is in use (no API, VITE_DATA=mock, ...). Empty when on the API. */
 export let DATA_NOTE = "";
 export let DATA_LOADED_AT = new Date();
+/** The API is there but nobody is signed in (or the sign-in expired). */
+export let NEEDS_LOGIN = false;
 
 // ---------------------------------------------------------------- data (live bindings)
 
@@ -190,15 +193,58 @@ export function nextTeachingDay(from: Date = TODAY): { date: Date; isToday: bool
 const listeners = new Set<() => void>();
 let version = 0;
 
+function notify() {
+  version++;
+  listeners.forEach((l) => l());
+}
+
 /** Re-fetch the snapshot (after a scan, a closed session...). Resolves false on the mock or on failure. */
 export async function refreshData(): Promise<boolean> {
   if (DATA_SOURCE !== "api") return false;
   const r = await fetchSnapshot();
-  if (!r.snapshot) return false;
+  if (!r.snapshot) {
+    if (r.needsLogin) {
+      NEEDS_LOGIN = true;
+      notify();
+    }
+    return false;
+  }
   apply(r.snapshot);
-  version++;
-  listeners.forEach((l) => l());
+  NEEDS_LOGIN = false;
+  notify();
   return true;
+}
+
+/** Sign in with roll / faculty id / admin id + password, then load that person's data. */
+export async function signInWithPassword(id: string, password: string): Promise<AuthSession> {
+  const s = await auth.password(id, password);
+  await refreshData();
+  return s;
+}
+
+/** Sign in with the credential Google Identity Services returned. */
+export async function signInWithGoogle(credential: string): Promise<AuthSession> {
+  const s = await auth.google(credential);
+  await refreshData();
+  return s;
+}
+
+export function signOut(): void {
+  setSession(null);
+  notify();
+}
+
+/** Pages each role may open (the rest redirect to the role's home page). */
+export const ROLE_PAGES: Record<AuthSession["role"], string[]> = {
+  student: ["/", "/hourwise", "/planner", "/calculator", "/marks", "/scan"],
+  faculty: ["/faculty", "/live"],
+  admin: ["/admin", "/faculty", "/live"],
+};
+export const ROLE_HOME: Record<AuthSession["role"], string> = { student: "/", faculty: "/live", admin: "/admin" };
+
+/** Whether the app should show the sign-in page: on the API with nobody signed in. */
+export function mustSignIn(): boolean {
+  return DATA_SOURCE === "api" && (NEEDS_LOGIN || !getSession());
 }
 
 function subscribe(cb: () => void) {
@@ -224,7 +270,10 @@ if (typeof document !== "undefined") {
 
 const first = await fetchSnapshot();
 if (first.snapshot) apply(first.snapshot);
-else {
+else if (first.needsLogin) {
+  DATA_SOURCE = "api";
+  NEEDS_LOGIN = true;
+} else {
   DATA_NOTE = first.reason;
   console.info(`[hazri] Using built-in demo data (${first.reason}).`);
 }

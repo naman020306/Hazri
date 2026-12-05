@@ -5,6 +5,7 @@ import { AUTH_REQUIRED, signToken, verifyPassword } from "../auth.ts";
 import { forbidden, obj, str, unauthorized, type Router, type Ctx } from "../http.ts";
 import { anonymiseFor, requireUser, targetParam } from "../guards.ts";
 import { iso } from "../lib/dates.ts";
+import { bootstrapAdminEmails, googleClientId, verifyGoogleIdToken } from "../google.ts";
 import {
   base,
   classAvgAttendance,
@@ -82,6 +83,39 @@ export function registerCore(r: Router, db: DB) {
   r.get("/api/routes", () => r.list());
 
   // ------------------------------------------------------------ auth
+
+  /** What the sign-in screen can offer: Google (if configured) and whether demo shortcuts exist. */
+  r.get("/api/auth/config", () => ({
+    googleClientId: googleClientId() || null,
+    authRequired: AUTH_REQUIRED,
+    demoLogins: true,
+  }));
+
+  /**
+   * Sign in with a Google ID token: { credential }. The verified email must be linked
+   * to a student, faculty or admin (admins link emails in the Admin panel), or be in
+   * ADMIN_EMAILS, which signs in as the first admin.
+   */
+  r.post("/api/auth/google", async (ctx) => {
+    const credential = str(obj(ctx.body), "credential", { max: 4096 });
+    let who;
+    try {
+      who = await verifyGoogleIdToken(credential);
+    } catch (e) {
+      throw unauthorized(e instanceof Error ? e.message : "Google sign-in failed");
+    }
+    const admin = db.prepare("SELECT id, name FROM admins WHERE email = ? COLLATE NOCASE").get(who.email) as { id: string; name: string } | undefined;
+    if (admin) return { ...signToken(db, "admin", admin.id), user: { role: "admin", id: admin.id, name: admin.name, email: who.email } };
+    const fac = db.prepare("SELECT id, name FROM faculty WHERE email = ? COLLATE NOCASE").get(who.email) as { id: string; name: string } | undefined;
+    if (fac) return { ...signToken(db, "faculty", fac.id), user: { role: "faculty", id: fac.id, name: fac.name, email: who.email } };
+    const st = db.prepare("SELECT idx FROM students WHERE email = ? COLLATE NOCASE").get(who.email) as { idx: number } | undefined;
+    if (st) return { ...signToken(db, "student", String(st.idx)), user: { role: "student", ...studentProfile(db, st.idx), email: who.email } };
+    if (bootstrapAdminEmails().has(who.email)) {
+      const a = db.prepare("SELECT id, name FROM admins ORDER BY id LIMIT 1").get() as { id: string; name: string };
+      return { ...signToken(db, "admin", a.id), user: { role: "admin", id: a.id, name: a.name, email: who.email } };
+    }
+    throw unauthorized(`No Hazri account is linked to ${who.email}. Ask your admin to add this email to your profile.`);
+  });
 
   r.post("/api/auth/login", (ctx) => {
     const body = obj(ctx.body);

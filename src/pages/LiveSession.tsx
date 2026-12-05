@@ -16,7 +16,7 @@ import {
   Timer,
   Users,
 } from "lucide-react";
-import { CLASS_SIZE, DATA_SOURCE, PERIODS, SESSIONS, STUDENTS, SUBJECTS, SUBJECT_BY_ID, TODAY, refreshData, type Session, type SubjectId } from "../data/source";
+import { CLASS_SIZE, DATA_SOURCE, PERIODS, SESSIONS, getSession, STUDENTS, SUBJECTS, SUBJECT_BY_ID, TODAY, refreshData, type Session, type SubjectId } from "../data/source";
 import { getPosition, live as liveApi, scanUrl, type LiveAttempt, type LiveScan, type ScanCheckKey } from "../data/api";
 import { addDays, fmtTime, fromIso, iso, toMinutes } from "../lib/dates";
 import { useToast } from "../lib/toast";
@@ -152,7 +152,10 @@ function GeofencePreview({ radius }: { radius: number }) {
 export function LiveSession() {
   const toast = useToast();
   const [phase, setPhase] = useState<Phase>("setup");
-  const [subjectId, setSubjectId] = useState<SubjectId>("CN");
+  // A signed-in faculty only takes their own classes; admins and the demo see all.
+  const me = getSession();
+  const mySubjects = me?.role === "faculty" ? SUBJECTS.filter((s) => s.facultyId === me.id) : SUBJECTS;
+  const [subjectId, setSubjectId] = useState<SubjectId>(() => (mySubjects.find((s) => s.id === "CN") ?? mySubjects[0] ?? SUBJECTS[0]).id);
   const [hour, setHour] = useState(3);
   const [radius, setRadius] = useState(30);
   const [rotateEvery, setRotateEvery] = useState(10);
@@ -375,7 +378,7 @@ export function LiveSession() {
                 <p className="mb-2 text-sm font-semibold text-ink">Subject</p>
                 <LayoutGroup id="live-subject">
                   <div className="flex flex-wrap gap-2">
-                    {SUBJECTS.map((s) => {
+                    {mySubjects.map((s) => {
                       const active = s.id === subjectId;
                       return (
                         <motion.button
