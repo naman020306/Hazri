@@ -16,12 +16,6 @@ const WHO: Record<Who, { label: string; idLabel: string; placeholder: string; ic
 };
 
 /** Seeded demo accounts (see server/README.md), so anyone can try each role in one click. */
-const DEMO: { who: Who; id: string; password: string; blurb: string }[] = [
-  { who: "student", id: "24CSE042", password: "student123", blurb: "Attendance, 75% planner, marks, QR scan" },
-  { who: "faculty", id: "f2", password: "faculty123", blurb: "Live QR class, faculty analytics" },
-  { who: "admin", id: "admin", password: "admin123", blurb: "Students, marks, timetable, settings" },
-];
-
 // Minimal typing for Google Identity Services.
 interface GoogleId {
   initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: "popup" }): void;
@@ -287,37 +281,7 @@ export function Login() {
             </p>
           )}
 
-          <div className="mt-6">
-            <p className="mb-2 text-[12px] font-semibold text-muted">Just looking? Try a demo account</p>
-            <div className="grid gap-2">
-              {DEMO.map((d) => {
-                const Icon = WHO[d.who].icon;
-                return (
-                  <motion.button
-                    key={d.who}
-                    type="button"
-                    whileHover={{ x: 3 }}
-                    whileTap={{ scale: 0.98 }}
-                    disabled={!!busy}
-                    onClick={() => void run(`demo-${d.who}`, () => signInWithPassword(d.id, d.password))}
-                    className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-left transition-colors hover:border-primary/50 disabled:opacity-60"
-                  >
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
-                      {busy === `demo-${d.who}` ? <LoaderCircle size={15} className="animate-spin" /> : <Icon size={15} />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-bold text-ink">
-                        Demo {WHO[d.who].label.toLowerCase()} <span className="font-mono text-[11.5px] font-semibold text-muted">{d.id}</span>
-                      </span>
-                      <span className="block truncate text-[11.5px] text-muted">{d.blurb}</span>
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </div>
-          </div>
         </div>
-        <p className="mt-4 text-center text-[11.5px] text-muted">Demo data resets from time to time. Don't use real passwords here.</p>
       </motion.div>
     </div>
   );

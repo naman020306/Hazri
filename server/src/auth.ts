@@ -48,9 +48,10 @@ export function authSecret(db: DB): Buffer {
     secretCache = Buffer.from(process.env.AUTH_SECRET);
     return secretCache;
   }
-  if (process.env.VERCEL) {
-    // Serverless instances each have their own throwaway DB, so a per-DB secret would log people out
-    // whenever Vercel switches instance. Derive a stable one; set AUTH_SECRET for anything real.
+  if (process.env.VERCEL && !process.env.BLOB_READ_WRITE_TOKEN) {
+    // Without saved storage each serverless instance has its own throwaway DB, so a per-DB secret
+    // would log people out whenever Vercel switches instance. With Blob storage the DB (and the
+    // random secret in it) is shared, so that path below is used instead.
     secretCache = createHash("sha256").update(`hazri-demo:${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "hazri"}`).digest();
     return secretCache;
   }

@@ -1,0 +1,75 @@
+/**
+ * Fresh-start check (what the live site does with saved storage): no demo
+ * students; sign up → admin approves → the student signs in with their own
+ * roll and gets an empty personal workspace. Faculty and admin pages still work.
+ * Run: node scripts/fresh.ts
+ */
+process.env.AUTH_REQUIRED = "1";
+import "../src/tz.ts";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { openDb } from "../src/db.ts";
+import { ensureAdmin, isSeeded, removeDemoStudents, seedDemo } from "../src/seed/seed.ts";
+import { createHandler } from "../src/app.ts";
+
+const db = openDb(":memory:");
+seedDemo(db);
+ensureAdmin(db);
+const removed = removeDemoStudents(db);
+const server = createServer(createHandler(db, undefined, false));
+await new Promise<void>((r) => server.listen(0, r));
+const BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+let failed = 0;
+const check = (name: string, ok: boolean, info?: unknown) => {
+  console.log(`${ok ? "ok  " : "FAIL"}  ${name}${ok ? "" : ` ${JSON.stringify(info)}`}`);
+  if (!ok) failed++;
+};
+async function call(method: string, path: string, body?: unknown, token?: string) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, json: (await res.json()) as any };
+}
+
+check("demo students removed", removed > 0 && (db.prepare("SELECT COUNT(*) n FROM students").get() as any).n === 0, removed);
+check("still counts as seeded (no re-seed on restart)", isSeeded(db));
+check("old demo student can't sign in", (await call("POST", "/api/auth/login", { id: "24CSE042", password: "student123" })).status === 401);
+
+const admin = (await call("POST", "/api/auth/login", { id: "admin", password: "admin123" })).json.token;
+for (const p of ["/api/snapshot", "/api/admin/students", "/api/admin/signups"]) {
+  const r = await call("GET", p, undefined, admin);
+  check(`admin ${p} with no students`, r.status === 200, r.json);
+}
+const fac = (await call("POST", "/api/auth/login", { id: "f2", password: "faculty123" })).json.token;
+const fs = await call("GET", "/api/snapshot", undefined, fac);
+check("faculty snapshot with no students", fs.status === 200, fs.json);
+
+const roll = "ra2411003030346";
+const su = await call("POST", "/api/auth/signup", { username: roll, name: "Naman Sharma", password: "secret12" });
+check("sign-up accepted, roll upper-cased", su.status === 200 && su.json.username === roll.toUpperCase(), su.json);
+check("same roll can't sign up twice", (await call("POST", "/api/auth/signup", { username: roll, name: "X Y", password: "secret12" })).status === 409);
+const pend = await call("POST", "/api/auth/login", { id: roll, password: "secret12" });
+check("pending student is told to wait", pend.status === 403, pend.json);
+const list = await call("GET", "/api/admin/signups", undefined, admin);
+check("admin sees the sign-up", list.json.some?.((s: any) => s.username === roll.toUpperCase()), list.json);
+const ap = await call("POST", `/api/admin/signups/${roll.toUpperCase()}/approve`, {}, admin);
+check("admin approves", ap.status === 200 && ap.json.student?.roll === roll.toUpperCase(), ap.json);
+const first = (db.prepare("SELECT idx FROM students").get() as any)?.idx;
+check("first real student gets idx 0", first === 0, first);
+
+const login = await call("POST", "/api/auth/login", { id: roll, password: "secret12", withSnapshot: true });
+check("approved student signs in (any case)", login.status === 200 && login.json.user?.role === "student", login.json);
+check("their workspace starts empty", login.json.snapshot?.personal === true && login.json.snapshot.config.subjects.length === 0, login.json.snapshot?.config?.subjects);
+const st = login.json.token;
+const add = await call("POST", "/api/me/subjects", { name: "Computer Networks", short: "CN" }, st);
+check("student adds a subject", add.status === 200, add.json);
+const roster = await call("GET", "/api/admin/students", undefined, admin);
+check("student shows in admin roster", JSON.stringify(roster.json).includes(roll.toUpperCase()), roster.json);
+const fs2 = await call("GET", "/api/snapshot", undefined, fac);
+check("faculty snapshot with one student", fs2.status === 200 && fs2.json.students.length === 1, fs2.json.students);
+
+server.close();
+console.log(failed ? `\n${failed} failed` : "\nall fresh-start checks passed");
+process.exit(failed ? 1 : 0);
