@@ -68,7 +68,12 @@ export function setSession(s: AuthSession | null): void {
 interface AuthReply {
   token: string;
   user: { role: Role; id?: string; roll?: string; name: string; email?: string };
+  /** Sent when the request asked { withSnapshot: true }: saves a second round trip. */
+  snapshot?: Snapshot;
 }
+
+/** A sign-in's session, plus the person's snapshot when the server sent it along. */
+export type SignedIn = { session: AuthSession; snapshot?: Snapshot };
 
 function sessionFrom(r: AuthReply): AuthSession {
   return { token: r.token, role: r.user.role, id: r.user.roll ?? r.user.id ?? "", name: r.user.name, email: r.user.email };
@@ -77,18 +82,18 @@ function sessionFrom(r: AuthReply): AuthSession {
 export const auth = {
   /** What the sign-in screen can offer (Google only when the server has a client ID). */
   config: () => api<{ googleClientId: string | null; authRequired: boolean; demoLogins: boolean }>("/api/auth/config", { token: "" }),
-  async password(id: string, password: string): Promise<AuthSession> {
-    const s = sessionFrom(await api<AuthReply>("/api/auth/login", { body: { id, password }, token: "" }));
-    setSession(s);
-    return s;
+  async password(id: string, password: string): Promise<SignedIn> {
+    const r = await api<AuthReply>("/api/auth/login", { body: { id, password, withSnapshot: true }, token: "" });
+    setSession(sessionFrom(r));
+    return { session: sessionFrom(r), snapshot: r.snapshot };
   },
   /** Student self sign-up; the account waits for an admin's approval. */
   signup: (username: string, name: string, password: string) =>
     api<{ ok: true; username: string; message: string }>("/api/auth/signup", { body: { username, name, password }, token: "" }),
-  async google(credential: string): Promise<AuthSession> {
-    const s = sessionFrom(await api<AuthReply>("/api/auth/google", { body: { credential }, token: "" }));
-    setSession(s);
-    return s;
+  async google(credential: string): Promise<SignedIn> {
+    const r = await api<AuthReply>("/api/auth/google", { body: { credential, withSnapshot: true }, token: "" });
+    setSession(sessionFrom(r));
+    return { session: sessionFrom(r), snapshot: r.snapshot };
   },
 };
 

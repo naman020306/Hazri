@@ -1,7 +1,7 @@
 /** Health, sign-in, config and the one-call snapshot the frontend boots from. */
 import type { DB } from "../db.ts";
 import { getMeta } from "../db.ts";
-import { AUTH_REQUIRED, hashPassword, signToken, verifyPassword } from "../auth.ts";
+import { AUTH_REQUIRED, hashPassword, signToken, verifyPassword, verifyToken } from "../auth.ts";
 import { badRequest, conflict, forbidden, obj, str, unauthorized, type Router, type Ctx } from "../http.ts";
 import { anonymiseFor, requireUser, targetParam } from "../guards.ts";
 import { iso } from "../lib/dates.ts";
@@ -89,7 +89,19 @@ export function registerCore(r: Router, db: DB) {
    * to a student, faculty or admin (admins link emails in the Admin panel), or be in
    * ADMIN_EMAILS, which signs in as the first admin.
    */
-  r.post("/api/auth/google", async (ctx) => {
+  /**
+   * Sign-in routes: with { withSnapshot: true } the reply also carries the
+   * signed-in person's snapshot, so the app opens without a second request.
+   */
+  const authPost = (path: string, h: (ctx: Ctx) => unknown) =>
+    r.post(path, async (ctx) => {
+      const out = (await h(ctx)) as { token?: string } & Record<string, unknown>;
+      const wants = !!ctx.body && typeof ctx.body === "object" && (ctx.body as Record<string, unknown>).withSnapshot === true;
+      const t = wants && out?.token ? verifyToken(db, out.token) : null;
+      return t ? { ...out, snapshot: snapshotFor({ ...ctx, user: { ...t, demo: false } }) } : out;
+    });
+
+  authPost("/api/auth/google", async (ctx) => {
     const credential = str(obj(ctx.body), "credential", { max: 4096 });
     let who;
     try {
@@ -138,7 +150,7 @@ export function registerCore(r: Router, db: DB) {
     return { ok: true, username, status: "pending", message: "Account created. An admin will approve it soon." };
   });
 
-  r.post("/api/auth/login", (ctx) => {
+  authPost("/api/auth/login", (ctx) => {
     const body = obj(ctx.body);
     const id = str(body, "id", { max: 64 }).trim();
     const password = str(body, "password", { max: 200 });
@@ -207,7 +219,9 @@ export function registerCore(r: Router, db: DB) {
    * Everything src/data/source.ts exports, in one response, so the frontend
    * can fetch once before its first render and keep its synchronous API.
    */
-  r.get("/api/snapshot", (ctx: Ctx) => {
+  r.get("/api/snapshot", (ctx: Ctx) => snapshotFor(ctx));
+
+  function snapshotFor(ctx: Ctx) {
     const u = requireUser(ctx);
     const b = base(db);
     const target = targetParam(ctx, b.semester.targetDefault);
@@ -256,6 +270,6 @@ export function registerCore(r: Router, db: DB) {
       classRows: Object.fromEntries(b.subjects.map((s) => [s.id, classRows(b, s.id, anon)])),
     };
     return { ...shared, self: null };
-  });
+  }
 
 }
