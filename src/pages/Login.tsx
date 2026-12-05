@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { GraduationCap, KeyRound, LoaderCircle, LogIn, ShieldCheck, Sparkles, UserRound, Users } from "lucide-react";
 import { ROLE_HOME, ROLE_PAGES, signInWithGoogle, signInWithPassword, type AuthSession } from "../data/source";
 import { auth } from "../data/api";
+import { warmPage } from "../lib/pages";
 import { EASE_OUT } from "../components/motion";
 import { Segmented, cx } from "../components/ui";
 
@@ -63,6 +64,11 @@ export function Login() {
   const run = async (key: string, fn: () => Promise<AuthSession>) => {
     setBusy(key);
     setError("");
+    // Download the first page's code while the sign-in request is in flight.
+    if (key !== "google") {
+      warmPage(ROLE_HOME[who]);
+      if (who === "student") warmPage("/subjects");
+    }
     try {
       done(await fn());
     } catch (e) {
