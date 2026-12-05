@@ -2,19 +2,21 @@
  * Keeps the Vercel function's SQLite file in a private Vercel Blob, so data
  * survives cold starts and deploys (the function's /tmp is thrown away).
  *
- * - pull(): download the saved file if it changed since we last saw it (ETag).
- * - push(): save a consistent copy (VACUUM INTO), only if nobody else saved in
- *   between (ifMatch), so two instances can't silently overwrite each other.
+ * - pull(): download the saved file if it changed since we last saw it.
+ * - push(): save a consistent copy (VACUUM INTO).
  *
- * Active only when BLOB_READ_WRITE_TOKEN is set (the hazri-db store adds it).
+ * The Blob API reports ETags quoted on reads and bare on writes, so they are
+ * normalised before comparing. Active only when BLOB_READ_WRITE_TOKEN is set.
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { get, put } from "@vercel/blob";
 import type { DB } from "./db.ts";
 
 const PATHNAME = "hazri/hazri.sqlite";
-let etag: string | null = null;
+let etag: string | null = null; // bare, no quotes / W/
 let checkedAt = 0;
+
+const bare = (t: string | null | undefined): string | null => (t ? t.replace(/^W\//, "").replace(/^"|"$/g, "") : null);
 
 export const persistent = (): boolean => !!process.env.BLOB_READ_WRITE_TOKEN;
 
@@ -23,34 +25,31 @@ export const sinceCheck = (): number => Date.now() - checkedAt;
 
 /** The saved DB file, or null when it is unchanged since we last saw it (or none is saved yet). */
 export async function pull(force = false): Promise<Buffer | null> {
-  const r = await get(PATHNAME, { access: "private", useCache: false, ...(etag && !force ? { ifNoneMatch: etag } : {}) });
+  const t = Date.now();
+  const r = await get(PATHNAME, { access: "private", useCache: false, ...(etag && !force ? { ifNoneMatch: `"${etag}"` } : {}) });
   checkedAt = Date.now();
-  if (!r || r.statusCode === 304) return null;
+  if (!r || r.statusCode === 304 || (!force && bare(r.blob.etag) === etag)) {
+    console.log(`pull: unchanged in ${Date.now() - t}ms`);
+    return null;
+  }
   const bytes = Buffer.from(await new Response(r.stream).arrayBuffer());
-  etag = r.blob.etag;
+  etag = bare(r.blob.etag);
+  console.log(`pull: ${bytes.length} bytes in ${Date.now() - t}ms`);
   return bytes;
 }
 
-export class StaleWrite extends Error {}
-
-/** Saves the DB. Throws StaleWrite if another instance saved first. */
+/** Saves the DB (last write wins). */
 export async function push(db: DB): Promise<void> {
+  const t = Date.now();
   const copy = "/tmp/hazri-upload.sqlite";
   rmSync(copy, { force: true });
   db.exec(`VACUUM INTO '${copy}'`);
   const body = readFileSync(copy);
   try {
-    const r = await put(PATHNAME, body, {
-      access: "private",
-      addRandomSuffix: false,
-      contentType: "application/octet-stream",
-      ...(etag ? { ifMatch: etag } : { allowOverwrite: true }),
-    });
-    etag = r.etag;
+    const r = await put(PATHNAME, body, { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/octet-stream" });
+    etag = bare(r.etag);
     checkedAt = Date.now();
-  } catch (e) {
-    if (e instanceof BlobPreconditionFailedError) throw new StaleWrite("Saved data changed meanwhile");
-    throw e;
+    console.log(`push: ${body.length} bytes in ${Date.now() - t}ms`);
   } finally {
     if (existsSync(copy)) rmSync(copy, { force: true });
   }

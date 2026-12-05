@@ -17,7 +17,7 @@ import { catchUp } from "./clock.ts";
 import { createHandler } from "./app.ts";
 import { authSecret, hashPassword } from "./auth.ts";
 import { randomBytes } from "node:crypto";
-import { StaleWrite, persistent, pull, push, sinceCheck } from "./persist.ts";
+import { persistent, pull, push, sinceCheck } from "./persist.ts";
 import { sendJson } from "./http.ts";
 import { waitUntil } from "@vercel/functions";
 
@@ -90,11 +90,10 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
 let saving: Promise<void> = Promise.resolve();
 let checking = false;
 function saveInBackground() {
-  saving = push(db!).catch(async (e) => {
-    // Lost the race with another instance (or the network failed): take the saved copy.
-    console.error("save failed", e instanceof StaleWrite ? "(stale)" : e);
-    const saved = await pull(true).catch(() => null);
-    if (saved) open(saved);
+  // Keep the change locally whatever happens; retry once if the upload fails.
+  saving = push(db!).catch((e) => {
+    console.error("save failed, retrying", e);
+    return push(db!).catch((e2) => console.error("save failed again", e2));
   });
   waitUntil(saving);
 }
