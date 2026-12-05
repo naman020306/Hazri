@@ -325,6 +325,23 @@ check(g.status === 200 && g.data.user.role === "admin", "ADMIN_EMAILS bootstraps
 check((await call("PATCH", "/api/admin/students/24CSE001", { email: "not-an-email" }, at)).status === 400, "email format checked");
 globalThis.fetch = realFetch;
 
+// ---------------------------------------------------------------- student self sign-up
+
+let su = await call("POST", "/api/auth/signup", { username: "newkid1", name: "New Kid", password: "secret12" });
+check(su.status === 200 && su.data.username === "NEWKID1", "student signs up without permission");
+check((await call("POST", "/api/auth/signup", { username: "newkid1", name: "Dup", password: "secret12" })).status === 409, "username taken");
+check((await call("POST", "/api/auth/signup", { username: "x", name: "Short", password: "secret12" })).status === 400, "username validated");
+su = await call("POST", "/api/auth/login", { id: "newkid1", password: "secret12" });
+check(su.status === 403 && /approve/.test(su.data.error.message), "pending account told to wait for approval");
+check((await call("GET", "/api/admin/signups", undefined, at)).data.some((x: any) => x.username === "NEWKID1"), "admin sees the pending sign-up");
+check((await call("POST", "/api/admin/signups/NEWKID1/approve", {}, at)).status === 200, "admin approves");
+su = await call("POST", "/api/auth/login", { id: "newkid1", password: "secret12" });
+check(su.status === 200 && su.data.user.roll === "NEWKID1", "approved student signs in with their own password");
+check((await call("GET", "/api/me/summary", undefined, su.data.token)).data.total.held > 300, "approved student is in every class");
+await call("POST", "/api/auth/signup", { username: "spam1", name: "Spam", password: "secret12" });
+check((await call("DELETE", "/api/admin/signups/SPAM1", undefined, at)).status === 200, "admin rejects a sign-up");
+check((await call("DELETE", "/api/admin/students/NEWKID1", undefined, at)).status === 200, "cleanup");
+
 check((await call("DELETE", "/api/admin/subjects/OS", undefined, at)).status === 200, "remove subject");
 check((await call("DELETE", "/api/admin/faculty/f7", undefined, at)).status === 200, "remove faculty");
 check((await call("DELETE", "/api/admin/students/24CSE061", undefined, at)).status === 200, "remove student");

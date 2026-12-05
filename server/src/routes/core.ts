@@ -1,8 +1,8 @@
 /** Health, sign-in, config and the one-call snapshot the frontend boots from. */
 import type { DB } from "../db.ts";
 import { getMeta } from "../db.ts";
-import { AUTH_REQUIRED, signToken, verifyPassword } from "../auth.ts";
-import { forbidden, obj, str, unauthorized, type Router, type Ctx } from "../http.ts";
+import { AUTH_REQUIRED, hashPassword, signToken, verifyPassword } from "../auth.ts";
+import { badRequest, conflict, forbidden, obj, str, unauthorized, type Router, type Ctx } from "../http.ts";
 import { anonymiseFor, requireUser, targetParam } from "../guards.ts";
 import { iso } from "../lib/dates.ts";
 import { bootstrapAdminEmails, googleClientId, verifyGoogleIdToken } from "../google.ts";
@@ -117,6 +117,34 @@ export function registerCore(r: Router, db: DB) {
     throw unauthorized(`No Hazri account is linked to ${who.email}. Ask your admin to add this email to your profile.`);
   });
 
+  /**
+   * Student self sign-up: { username, name, password }. No permission needed; the account
+   * waits in /api/admin/signups until an admin approves it (it then becomes a full student
+   * whose roll is the username).
+   */
+  r.post("/api/auth/signup", (ctx) => {
+    const body = obj(ctx.body);
+    const username = str(body, "username", { max: 20 }).trim().toUpperCase();
+    if (!/^[A-Z0-9_.-]{3,20}$/.test(username)) throw badRequest("Username must be 3–20 letters, digits, . _ or -");
+    const name = str(body, "name", { max: 80 }).trim();
+    if (name.length < 2) throw badRequest("Enter your full name");
+    const password = str(body, "password", { max: 200 });
+    if (password.length < 6) throw badRequest("Password needs at least 6 characters");
+    const taken =
+      db.prepare("SELECT 1 FROM students WHERE roll = ? COLLATE NOCASE").get(username) ||
+      db.prepare("SELECT 1 FROM faculty WHERE id = ? COLLATE NOCASE").get(username) ||
+      db.prepare("SELECT 1 FROM admins WHERE id = ? COLLATE NOCASE").get(username) ||
+      db.prepare("SELECT 1 FROM signups WHERE username = ?").get(username);
+    if (taken) throw conflict("That username is taken");
+    db.prepare("INSERT INTO signups (username, name, password_hash, created_at) VALUES (?, ?, ?, ?)").run(
+      username,
+      name,
+      hashPassword(password),
+      new Date().toISOString(),
+    );
+    return { ok: true, username, status: "pending", message: "Account created. An admin will approve it soon." };
+  });
+
   r.post("/api/auth/login", (ctx) => {
     const body = obj(ctx.body);
     const id = str(body, "id", { max: 64 }).trim();
@@ -139,6 +167,8 @@ export function registerCore(r: Router, db: DB) {
     if (admin && verifyPassword(password, admin.hash)) {
       return { ...signToken(db, "admin", admin.id), user: { role: "admin", id: admin.id, name: admin.name } };
     }
+    const pending = db.prepare("SELECT password_hash AS hash FROM signups WHERE username = ?").get(id) as { hash: string } | undefined;
+    if (pending && verifyPassword(password, pending.hash)) throw forbidden("Your account is waiting for an admin to approve it");
     throw unauthorized("Wrong ID or password");
   });
 

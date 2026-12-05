@@ -263,6 +263,45 @@ export function registerAdmin(router: Router, db: DB) {
     return { ok: true, student: { ...studentProfile(db, out.idx), idx: out.idx }, pastClasses: past, backfilled: out.backfilled, ...(given ? {} : { password }) };
   });
 
+  /** Students who signed up and wait for approval. */
+  r.get("/api/admin/signups", () => db.prepare("SELECT username, name, created_at AS createdAt FROM signups ORDER BY created_at").all());
+
+  /** Approve: they become a full student (roll = username, their own password). { pastClasses?: "present" | "absent" } */
+  r.post("/api/admin/signups/:username/approve", (ctx) => {
+    const s = db.prepare("SELECT username, name, password_hash AS hash FROM signups WHERE username = ?").get(ctx.params.username) as
+      | { username: string; name: string; hash: string }
+      | undefined;
+    if (!s) throw notFound(`No pending sign-up ${ctx.params.username}`);
+    if (db.prepare("SELECT 1 FROM students WHERE roll = ? COLLATE NOCASE").get(s.username)) throw conflict(`Roll ${s.username} already exists`);
+    const past = (ctx.body && typeof ctx.body === "object" ? (ctx.body as Record<string, unknown>).pastClasses : undefined) ?? "present";
+    if (past !== "present" && past !== "absent") throw badRequest('pastClasses must be "present" or "absent"');
+    const ref = db.prepare("SELECT program, section, semester FROM students ORDER BY idx LIMIT 1").get() as
+      | { program: string; section: string; semester: number }
+      | undefined;
+    const out = write(ctx, "signup.approve", () => {
+      const idx = Number((db.prepare("SELECT COALESCE(MAX(idx), -1) + 1 AS n FROM students").get() as { n: number }).n);
+      db.prepare("INSERT INTO students (idx, roll, name, program, section, semester, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        idx, s.username, s.name, ref?.program ?? "B.Tech", ref?.section ?? "A", ref?.semester ?? 1, s.hash,
+      );
+      db.prepare(
+        `INSERT INTO attendance (session_id, student_idx, mark, source, marked_at)
+         SELECT id, ?, ?, 'faculty', ? FROM sessions WHERE state = 'held'`,
+      ).run(idx, past === "present" ? "P" : "A", new Date().toISOString());
+      db.prepare("DELETE FROM signups WHERE username = ?").run(s.username);
+      return idx;
+    }, () => ({ username: s.username, name: s.name }));
+    return { ok: true, student: { ...studentProfile(db, out), idx: out } };
+  });
+
+  r.delete("/api/admin/signups/:username", (ctx) => {
+    const s = db.prepare("SELECT username FROM signups WHERE username = ?").get(ctx.params.username);
+    if (!s) throw notFound(`No pending sign-up ${ctx.params.username}`);
+    write(ctx, "signup.reject", () => {
+      db.prepare("DELETE FROM signups WHERE username = ?").run(ctx.params.username);
+    }, () => ({ username: ctx.params.username }));
+    return { ok: true };
+  });
+
   /** Edit: { name?, program?, section?, semester?, password?, resetPassword?: true }. */
   r.patch("/api/admin/students/:roll", (ctx) => {
     const st = studentByRoll(db, ctx.params.roll);

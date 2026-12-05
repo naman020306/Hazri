@@ -39,6 +39,7 @@ import {
 } from "./demo-config.ts";
 
 const TABLES_IN_DELETE_ORDER = [
+  "signups",
   "scan_attempts",
   "scans",
   "devices",

@@ -197,6 +197,14 @@ CREATE TABLE IF NOT EXISTS admins (
 );
 
 -- Every change an admin makes: who, what, when.
+-- Students who signed up themselves, waiting for an admin to approve them.
+CREATE TABLE IF NOT EXISTS signups (
+  username      TEXT PRIMARY KEY COLLATE NOCASE,
+  name          TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id     INTEGER PRIMARY KEY,
   at     TEXT NOT NULL,
