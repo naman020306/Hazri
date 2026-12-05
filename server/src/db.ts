@@ -221,6 +221,13 @@ CREATE TABLE IF NOT EXISTS my_timetable (
   subject_id  TEXT NOT NULL,
   PRIMARY KEY (student_idx, weekday, period)
 );
+CREATE TABLE IF NOT EXISTS my_scores (
+  student_idx INTEGER NOT NULL,
+  subject_id  TEXT NOT NULL,
+  component   TEXT NOT NULL,
+  value       REAL NOT NULL,
+  PRIMARY KEY (student_idx, subject_id, component)
+);
 CREATE TABLE IF NOT EXISTS my_attendance (
   student_idx INTEGER NOT NULL,
   date        TEXT NOT NULL,

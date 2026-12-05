@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BookOpen, CalendarCheck, CalendarDays, Camera, ChevronLeft, ChevronRight, LoaderCircle, Plus, Save, Trash2, Wand2 } from "lucide-react";
+import { GraduationCap, BookOpen, CalendarCheck, CalendarDays, Camera, ChevronLeft, ChevronRight, LoaderCircle, Plus, Save, Trash2, Wand2 } from "lucide-react";
 import { refreshData } from "../data/source";
-import { mine, type MyDay, type MySubject } from "../data/api";
+import { mine, myScores, type MyDay, type MySubject } from "../data/api";
 import { addDays, fmtTime, iso } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { RevealGroup } from "../components/motion";
@@ -113,6 +113,7 @@ export function MySubjects() {
         {subjects.length > 0 && <TimetableCard subjects={subjects} periods={periods} slots={slots} busy={busy} act={act} />}
         {subjects.length > 0 && <PhotoCard subjects={subjects} periods={periods} busy={busy} act={act} />}
         {slots.length > 0 && <MarkCard />}
+        {subjects.length > 0 && <ScoresCard subjects={subjects} />}
       </RevealGroup>
     </div>
   );
@@ -442,6 +443,73 @@ function MarkCard() {
           <Save size={12} className="mr-1 inline" />
           Saved instantly. Click a highlighted button again to clear it.
         </p>
+      </div>
+    </Card>
+  );
+}
+
+function ScoresCard({ subjects }: { subjects: MySubject[] }) {
+  const toast = useToast();
+  const [data, setData] = useState<Awaited<ReturnType<typeof myScores.get>> | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  useEffect(() => {
+    myScores.get().then(setData).catch((e) => toast(e.message));
+  }, [toast, subjects.length]);
+  if (!data) return null;
+  const val = (sid: string, key: string) => {
+    const k = `${sid}|${key}`;
+    if (k in draft) return draft[k];
+    const v = data.scores.find((s) => s.subjectId === sid && s.component === key)?.value;
+    return v === undefined ? "" : String(v);
+  };
+  const save = async (sid: string, key: string, max: number) => {
+    const k = `${sid}|${key}`;
+    if (!(k in draft)) return;
+    const raw = draft[k].trim();
+    const v = raw === "" ? null : Number(raw);
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > max)) return toast(`Enter 0–${max}`);
+    try {
+      await myScores.set(sid, key, v);
+      setData(await myScores.get());
+      setDraft((d) => {
+        const n = { ...d };
+        delete n[k];
+        return n;
+      });
+      void refreshData();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <Card>
+      <CardHeader icon={GraduationCap} title="My marks" subtitle="Type your internal marks as you get them. The attendance mark is worked out from your attendance. Saved when you leave a box." />
+      <div className="space-y-4 p-5">
+        {subjects.map((s) => {
+          const comps = data.components[s.type].filter((c) => c.key !== "att");
+          return (
+            <div key={s.id} className="flex flex-wrap items-end gap-3">
+              <div className="w-40">
+                <SubjectChip name={s.short} color={s.color} />
+                <p className="mt-1 truncate text-[12px] text-muted">{s.name}</p>
+              </div>
+              {comps.map((c) => (
+                <label key={c.key} className="block w-28">
+                  <span className="mb-1 block text-[11.5px] font-semibold text-muted">
+                    {c.label} /{c.max}
+                  </span>
+                  <input
+                    className={input}
+                    inputMode="decimal"
+                    value={val(s.id, c.key)}
+                    onChange={(e) => setDraft((d) => ({ ...d, [`${s.id}|${c.key}`]: e.target.value }))}
+                    onBlur={() => void save(s.id, c.key, c.max)}
+                  />
+                </label>
+              ))}
+            </div>
+          );
+        })}
       </div>
     </Card>
   );

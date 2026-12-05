@@ -89,11 +89,44 @@ export function registerPersonal(r: Router, db: DB) {
     const idx = requireStudent(ctx);
     if (!mySubjects(db, idx).some((s) => s.id === ctx.params.id)) throw notFound("No such subject");
     transaction(db, () => {
-      for (const t of ["my_timetable", "my_attendance"]) db.prepare(`DELETE FROM ${t} WHERE student_idx = ? AND subject_id = ?`).run(idx, ctx.params.id);
+      for (const t of ["my_timetable", "my_attendance", "my_scores"]) db.prepare(`DELETE FROM ${t} WHERE student_idx = ? AND subject_id = ?`).run(idx, ctx.params.id);
       db.prepare("DELETE FROM my_subjects WHERE student_idx = ? AND id = ?").run(idx, ctx.params.id);
     });
     bumpVersion();
     return { ok: true };
+  });
+
+  /** Your own marks: { subjectId, component, value | null } (e.g. ct1 = 12.5). */
+  r.put("/api/me/scores", (ctx) => {
+    const idx = requireStudent(ctx);
+    const body = obj(ctx.body);
+    const sub = mySubjects(db, idx).find((s) => s.id === str(body, "subjectId"));
+    if (!sub) throw notFound("No such subject");
+    const key = str(body, "component");
+    if (key === "att") throw badRequest("Attendance marks are calculated from your attendance");
+    const comp = db.prepare("SELECT max FROM components WHERE type = ? AND key = ?").get(sub.type, key) as { max: number } | undefined;
+    if (!comp) throw badRequest(`No component "${key}" for ${sub.type} subjects`);
+    if (body.value === null) {
+      db.prepare("DELETE FROM my_scores WHERE student_idx = ? AND subject_id = ? AND component = ?").run(idx, sub.id, key);
+    } else {
+      const v = num(body, "value", { min: 0, max: comp.max })!;
+      db.prepare(
+        "INSERT INTO my_scores (student_idx, subject_id, component, value) VALUES (?, ?, ?, ?) ON CONFLICT(student_idx, subject_id, component) DO UPDATE SET value = excluded.value",
+      ).run(idx, sub.id, key, v);
+    }
+    bumpVersion();
+    return { ok: true };
+  });
+
+  r.get("/api/me/scores", (ctx) => {
+    const idx = requireStudent(ctx);
+    return {
+      components: {
+        theory: db.prepare("SELECT key, label, max FROM components WHERE type = 'theory' ORDER BY ord").all(),
+        lab: db.prepare("SELECT key, label, max FROM components WHERE type = 'lab' ORDER BY ord").all(),
+      },
+      scores: db.prepare("SELECT subject_id AS subjectId, component, value FROM my_scores WHERE student_idx = ?").all(idx),
+    };
   });
 
   r.get("/api/me/timetable", (ctx) => ({ periods: periods(), slots: myTimetable(db, requireStudent(ctx)) }));

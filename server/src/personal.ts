@@ -9,8 +9,8 @@
 import type { DB } from "./db.ts";
 import { getMeta } from "./db.ts";
 import { addDays, daysBetween, fromIso, iso, minutesNow, toMinutes } from "./lib/dates.ts";
-import { pct } from "./lib/attendance.ts";
-import type { Base, Faculty, Grade, Mark, Self, Semester, Session, Subject } from "./stats.ts";
+import { attendanceMarks, pct } from "./lib/attendance.ts";
+import type { Base, Component, Faculty, Grade, Mark, Self, Semester, Session, Subject } from "./stats.ts";
 import {
   nextTeachingDay,
   scheduleFor,
@@ -21,6 +21,8 @@ import {
   selfWeeklyTrend,
   currentWeek,
   pastSemesters,
+  projectedSgpa,
+  selfMarksSummary,
   studentProfile,
 } from "./stats.ts";
 
@@ -160,7 +162,23 @@ export function personalBase(db: DB, idx: number, now: Date = new Date()): { b: 
     subjects.map((s, si) => rows[si].baseAttended + sessions.filter((x) => x.subject === s.id && x.state === "held" && selfMarks.get(x.id) !== "A").length),
   ];
   const st = db.prepare("SELECT idx, roll, name FROM students WHERE idx = ?").get(idx) as { idx: number; roll: string; name: string };
-  const components = { theory: [], lab: [] };
+  const components = { theory: [] as Component[], lab: [] as Component[] };
+  for (const c of db.prepare("SELECT type, key, label, max FROM components ORDER BY type, ord").all() as unknown as (Component & { type: "theory" | "lab" })[]) {
+    components[c.type].push({ key: c.key, label: c.label, max: c.max });
+  }
+  // Marks the student entered; attendance marks follow their attendance.
+  const marks = [subjects.map(() => new Map<string, number>())];
+  for (const r of db.prepare("SELECT subject_id AS s, component AS c, value AS v FROM my_scores WHERE student_idx = ?").all(idx) as { s: string; c: string; v: number }[]) {
+    const si = subjectIndex.get(r.s);
+    if (si !== undefined) marks[0][si].set(r.c, r.v);
+  }
+  const internal = [
+    subjects.map((s, si) => {
+      const comps = components[s.type];
+      if (comps.some((c) => c.key === "att")) marks[0][si].set("att", attendanceMarks(pct(attended[0][si], held[si])));
+      return comps.reduce((a, c) => a + (marks[0][si].get(c.key) ?? 0), 0);
+    }),
+  ];
 
   const b: Base = {
     version: -1,
@@ -179,8 +197,8 @@ export function personalBase(db: DB, idx: number, now: Date = new Date()): { b: 
     studentPos: new Map([[idx, 0]]),
     held,
     attended,
-    marks: [subjects.map(() => new Map())],
-    internal: [subjects.map(() => 0)],
+    marks,
+    internal,
     components,
     internalMax: getMeta<number>(db, "internalMax") ?? 50,
     endSemMax: getMeta<number>(db, "endSemMax") ?? 50,
@@ -235,9 +253,10 @@ export function personalSnapshot(db: DB, idx: number, target: number, meta: Reco
       days: selfDays(b, self),
       today: { date: todayIso, slots: scheduleFor(b, self, todayIso) },
       nextTeachingDay: nextTeachingDay(b, self, now),
-      marksSummary: [],
-      overallRank: 1,
-      projectedSgpa: 0,
+      ...(() => {
+        const ms = selfMarksSummary(b, self);
+        return { marksSummary: ms, overallRank: 1, projectedSgpa: ms.length ? projectedSgpa(ms) : 0 };
+      })(),
       cgpa: { current: cgpa, projected: cgpa },
     },
   };
