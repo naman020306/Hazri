@@ -268,7 +268,11 @@ if (typeof document !== "undefined") {
 
 // ---------------------------------------------------------------- initial load
 
-const first = await fetchSnapshot();
+// Nobody signed in (and the API is in use): go straight to the sign-in page, no request.
+const first: Awaited<ReturnType<typeof fetchSnapshot>> =
+  !getSession() && import.meta.env.VITE_DATA !== "mock"
+    ? { snapshot: null, reason: "not signed in", needsLogin: true }
+    : await fetchSnapshot();
 if (first.snapshot) apply(first.snapshot);
 else if (first.needsLogin) {
   DATA_SOURCE = "api";

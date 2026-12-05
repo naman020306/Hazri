@@ -1,19 +1,31 @@
-import { useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { MotionConfig, preloadFeatures } from "motion/react";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./lib/toast";
-import { Dashboard } from "./pages/Dashboard";
-import { HourWise } from "./pages/HourWise";
-import { Planner } from "./pages/Planner";
-import { Calculator } from "./pages/Calculator";
-import { Marks } from "./pages/Marks";
-import { ScanAttendance } from "./pages/ScanAttendance";
-import { FacultyAnalysis } from "./pages/FacultyAnalysis";
-import { LiveSession } from "./pages/LiveSession";
-import { Admin } from "./pages/Admin";
-import { Login } from "./pages/Login";
-import { MySubjects } from "./pages/MySubjects";
+// Pages load on demand: the first screen only downloads its own code.
+const page = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] as () => ReactNode })));
+const Dashboard = page(() => import("./pages/Dashboard"), "Dashboard");
+const HourWise = page(() => import("./pages/HourWise"), "HourWise");
+const Planner = page(() => import("./pages/Planner"), "Planner");
+const Calculator = page(() => import("./pages/Calculator"), "Calculator");
+const Marks = page(() => import("./pages/Marks"), "Marks");
+const ScanAttendance = page(() => import("./pages/ScanAttendance"), "ScanAttendance");
+const FacultyAnalysis = page(() => import("./pages/FacultyAnalysis"), "FacultyAnalysis");
+const LiveSession = page(() => import("./pages/LiveSession"), "LiveSession");
+const Admin = page(() => import("./pages/Admin"), "Admin");
+const Login = page(() => import("./pages/Login"), "Login");
+const MySubjects = page(() => import("./pages/MySubjects"), "MySubjects");
+
+function PageLoading() {
+  return (
+    <div className="grid min-h-[40vh] place-items-center">
+      <span className="size-7 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-label="Loading" />
+    </div>
+  );
+}
+
 import { ROLE_HOME, ROLE_PAGES, SESSIONS, SUBJECTS, getSession, mustSignIn, useDataVersion } from "./data/source";
 
 /** On the API, everything needs a sign-in, and each role only reaches its own pages. */
@@ -41,6 +53,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <ToastProvider>
         <BrowserRouter>
+          <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route path="login" element={<Login />} />
             <Route
@@ -63,6 +76,7 @@ export function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </ToastProvider>
     </MotionConfig>

@@ -19,7 +19,7 @@ await bundle.close();
 
 await writeFile(
   `${fn}/.vc-config.json`,
-  JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 30 }, null, 2),
+  JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 30, regions: ["bom1"] }, null, 2),
 );
 await writeFile(
   `${out}/config.json`,
