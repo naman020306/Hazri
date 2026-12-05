@@ -84,16 +84,24 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Which copy of the function answered, and when it started: shown in Server-Timing. */
+const INSTANCE = Math.random().toString(36).slice(2, 8);
+let served = 0;
+
 async function serve(req: IncomingMessage, res: ServerResponse) {
+  const t0 = Date.now();
+  const cold = !handle;
   if (!handle) await init();
-  if (!persistent()) return handle!(req, res);
+  const t1 = Date.now();
   const writes = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
   // Vercel may run several copies of this function. A change always starts from the latest
   // saved copy; reads use one at most a few seconds old. An unchanged check costs ~30 ms.
-  if (sinceCheck() > (writes ? 0 : RECHECK_MS)) {
+  if (persistent() && sinceCheck() > (writes ? 0 : RECHECK_MS)) {
     const newer = await pull();
     if (newer) open(newer);
   }
+  res.setHeader("Server-Timing", `inst;desc="${INSTANCE}#${++served}${cold ? " cold" : ""}", init;dur=${t1 - t0}, sync;dur=${Date.now() - t1}`);
+  if (!persistent()) return handle!(req, res);
   if (!writes) return handle!(req, res);
 
   // Hold the reply until the change is saved, so any copy that answers next already sees it.
