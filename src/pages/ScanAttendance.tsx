@@ -20,7 +20,8 @@ const API = DATA_SOURCE === "api";
 /** Which server check each of the three on-screen steps shows. */
 const STEP_CHECK = { loc: ["location"], dev: ["device"], tok: ["token", "session", "duplicate"] } as const;
 
-function pickClass(): { slot: ScheduleSlot; live: boolean } {
+/** Today's live class, else the next one; undefined when the timetable is empty. */
+function pickClass(): { slot: ScheduleSlot | undefined; live: boolean } {
   const nowMin = NOW.getHours() * 60 + NOW.getMinutes();
   const today = nextTeachingDay();
   const slots = scheduleFor(today.date).filter((s) => s.subject);
@@ -28,7 +29,7 @@ function pickClass(): { slot: ScheduleSlot; live: boolean } {
     const live = slots.find((s) => nowMin >= toMinutes(s.period.start) && nowMin < toMinutes(s.period.end));
     if (live) return { slot: live, live: true };
   }
-  return { slot: slots[Math.min(2, slots.length - 1)], live: false };
+  return { slot: slots.length ? slots[Math.min(2, slots.length - 1)] : undefined, live: false };
 }
 
 const STEPS = [
@@ -226,7 +227,7 @@ export function ScanAttendance() {
       const receipt = `HZ-${Date.now().toString(36).toUpperCase().slice(-6)}`;
       setResult({ ok: true, at: new Date().toLocaleTimeString("en-IN"), receipt });
       setFire(Date.now());
-      toast(`Marked present for ${slot.subject?.short} · Hour ${slot.period.no}`);
+      toast(`Marked present for ${slot?.subject?.short ?? "class"} · Hour ${slot?.period.no ?? ""}`);
     });
   };
 
@@ -237,8 +238,22 @@ export function ScanAttendance() {
     setResult(null);
   };
 
-  const subject = API && openCls ? SUBJECT_BY_ID[openCls.subject.id as SubjectId] : slot.subject!;
-  const period = PERIODS[(API && openCls ? openCls.period.no : slot.period.no) - 1];
+  // A teacher's live class may be for a subject this student hasn't added: use the class's own details then.
+  const subject = API && openCls ? (SUBJECT_BY_ID[openCls.subject.id as SubjectId] ?? openCls.subject) : slot?.subject;
+  const period = API && openCls ? (PERIODS[openCls.period.no - 1] ?? openCls.period) : slot ? PERIODS[slot.period.no - 1] : undefined;
+  if (!subject || !period) {
+    return (
+      <div>
+        <PageHeader title="Mark attendance" description="Scan the QR your teacher shows on the projector." />
+        <Card className="p-6 text-center">
+          <p className="text-[15px] font-semibold text-ink">No class to scan right now</p>
+          <p className="mt-1 text-[13px] text-muted">
+            When your teacher opens a live QR class it shows up here. To see your own upcoming classes, add your timetable in My subjects.
+          </p>
+        </Card>
+      </div>
+    );
+  }
   const isLive = API ? !!openCls : live;
   const detailFor = (key: string, st: StepState) => (API && (st === "ok" || st === "fail") && details[key] ? details[key] : stepDetail(key, scenario, st));
   const busy = phase === "scanning" || phase === "verifying";
