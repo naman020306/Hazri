@@ -222,7 +222,9 @@ export function Layout() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  useEffect(() => window.scrollTo({ top: 0 }), [location.pathname]);
+  useEffect(() => {
+    window.scrollTo({ top: 0 }); // newer browsers return a Promise here: never hand it to React
+  }, [location.pathname]);
   // Header + sidebar re-render after refreshData(); pages read fresh data on their next visit.
   useDataVersion();
   const { scrollYProgress } = useScroll();

@@ -30,8 +30,9 @@ const GRADE_COLORS: Record<string, string> = {
 };
 
 const PAST_CREDITS = PAST_SEMESTERS.reduce((a, s) => a + s.credits, 0);
+const LAST_SEM = PAST_SEMESTERS.at(-1) ?? null;
 const PAST_POINTS = PAST_SEMESTERS.reduce((a, s) => a + s.sgpa * s.credits, 0);
-const CGPA = PAST_POINTS / PAST_CREDITS;
+const CGPA = PAST_CREDITS ? PAST_POINTS / PAST_CREDITS : null; // none yet for new students
 const SEM_CREDITS = SELF_MARKS_SUMMARY.reduce((a, m) => a + m.subject.credits, 0);
 
 function matchInternals(): Record<SubjectId, number> {
@@ -61,7 +62,7 @@ function GradeBadge({ grade, size = "md" }: { grade: string; size?: "sm" | "md" 
 }
 
 export function Marks() {
-  const [selected, setSelected] = useState(SELF_MARKS_SUMMARY[0].subject.id);
+  const [selected, setSelected] = useState(SELF_MARKS_SUMMARY[0]?.subject.id ?? "");
   const [endSem, setEndSem] = useState<Record<SubjectId, number>>(matchInternals);
 
   const internalAvgPct =
@@ -71,9 +72,9 @@ export function Marks() {
     const total = m.internal + endSem[m.subject.id];
     return { m, total, ...gradeFor(total) };
   });
-  const sgpa = predicted.reduce((a, p) => a + p.point * p.m.subject.credits, 0) / SEM_CREDITS;
-  const newCgpa = (PAST_POINTS + sgpa * SEM_CREDITS) / (PAST_CREDITS + SEM_CREDITS);
-  const deltaVsCgpa = sgpa - CGPA;
+  const sgpa = SEM_CREDITS ? predicted.reduce((a, p) => a + p.point * p.m.subject.credits, 0) / SEM_CREDITS : 0;
+  const newCgpa = PAST_CREDITS + SEM_CREDITS ? (PAST_POINTS + sgpa * SEM_CREDITS) / (PAST_CREDITS + SEM_CREDITS) : 0;
+  const deltaVsCgpa = sgpa - (CGPA ?? sgpa);
 
   // confetti when the prediction crosses 9.0
   const [fire, setFire] = useState(0);
@@ -88,7 +89,7 @@ export function Marks() {
       ...PAST_SEMESTERS.map((s) => ({ sem: s.sem, sgpa: s.sgpa as number | null, projected: null as number | null })),
       { sem: "Sem 5", sgpa: null as number | null, projected: +sgpa.toFixed(2) },
     ];
-    t[t.length - 2].projected = t[t.length - 2].sgpa;
+    if (t.length > 1) t[t.length - 2].projected = t[t.length - 2].sgpa; // no past semesters for new students
     return t;
   }, [sgpa]);
 
@@ -123,7 +124,7 @@ export function Marks() {
       <PageHeader title="Marks & grades" description="Internal assessment, how you compare with the class — and a live predictor for what your end-sem scores do to your SGPA." />
 
       <RevealGroup className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTile icon={GraduationCap} label="CGPA" value={<AnimatedNumber value={CGPA} decimals={2} />} sub={`${PAST_SEMESTERS.length} semesters · ${PAST_CREDITS} credits`} />
+        <StatTile icon={GraduationCap} label="CGPA" value={CGPA === null ? "—" : <AnimatedNumber value={CGPA} decimals={2} />} sub={`${PAST_SEMESTERS.length} semesters · ${PAST_CREDITS} credits`} />
         <StatTile
           icon={TrendingUp}
           tone={deltaVsCgpa >= 0 ? "emerald" : "rose"}
@@ -323,13 +324,15 @@ export function Marks() {
                   <p className="text-xs text-muted">New CGPA</p>
                   <AnimatedNumber value={newCgpa} decimals={2} duration={0.45} className="text-lg font-bold text-ink" />
                 </div>
-                <div className="rounded-xl bg-surface p-3">
-                  <p className="text-xs text-muted">vs Sem 4</p>
-                  <p className={cx("text-lg font-bold tabular", sgpa >= PAST_SEMESTERS[PAST_SEMESTERS.length - 1].sgpa ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
-                    {sgpa >= PAST_SEMESTERS[PAST_SEMESTERS.length - 1].sgpa ? "+" : ""}
-                    {(sgpa - PAST_SEMESTERS[PAST_SEMESTERS.length - 1].sgpa).toFixed(2)}
-                  </p>
-                </div>
+                {LAST_SEM && (
+                  <div className="rounded-xl bg-surface p-3">
+                    <p className="text-xs text-muted">vs {LAST_SEM.sem}</p>
+                    <p className={cx("text-lg font-bold tabular", sgpa >= LAST_SEM.sgpa ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>
+                      {sgpa >= LAST_SEM.sgpa ? "+" : ""}
+                      {(sgpa - LAST_SEM.sgpa).toFixed(2)}
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="mt-4 flex flex-wrap gap-1.5">
                 {predicted.map((p) => (

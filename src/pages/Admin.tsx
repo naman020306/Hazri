@@ -292,7 +292,7 @@ export function Admin() {
       </div>
 
       <RevealGroup key={tab} className="space-y-5">
-        {tab === "overview" && <OverviewTab />}
+        {tab === "overview" && <OverviewTab openStudents={() => setTab("students")} />}
         {tab === "students" && <StudentsTab />}
         {tab === "marks" && <MarksTab />}
         {tab === "timetable" && <TimetableTab />}
@@ -345,12 +345,27 @@ function SignIn({ onDone }: { onDone: (name: string) => void }) {
 
 // ---------------------------------------------------------------- overview
 
-function OverviewTab() {
+function OverviewTab({ openStudents }: { openStudents: () => void }) {
   const { data, error } = useLoad<Overview>("/api/admin/overview");
+  const signups = useLoad<{ username: string }[]>("/api/admin/signups");
   if (!data) return <Loading error={error} />;
   const c = data.counts;
+  const waiting = signups.data?.length ?? 0;
   return (
     <>
+      {waiting > 0 && (
+        <button
+          type="button"
+          onClick={openStudents}
+          className="flex w-full items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left text-[13.5px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/15 dark:text-amber-200"
+        >
+          <UserPlus size={18} />
+          <span className="flex-1">
+            {waiting} new student{waiting === 1 ? "" : "s"} waiting for approval
+          </span>
+          <span className="text-[12.5px] underline">Review</span>
+        </button>
+      )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatTile icon={Users} label="Students" value={c.students} sub={`${c.devicesBound} phones bound`} />
         <StatTile icon={BookOpen} label="Subjects" value={c.subjects} sub={`${c.faculty} faculty`} tone="sky" />

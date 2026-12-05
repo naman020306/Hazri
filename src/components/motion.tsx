@@ -97,7 +97,7 @@ export function AnimatedNumber({
   const reduce = useReducedMotion();
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "0px 0px -40px 0px" });
-  const mv = useMotionValue(reduce ? value : 0);
+  const mv = useMotionValue(value); // show the real number at once; only later changes tween
   const text = useTransform(mv, (v) => `${prefix}${v.toFixed(decimals)}${suffix}`);
 
   useEffect(() => {
