@@ -14,7 +14,7 @@ await mkdir(fn, { recursive: true });
 await cp("dist", `${out}/static`, { recursive: true });
 
 const bundle = await rolldown({ input: "server/src/vercel.ts", platform: "node", external: [/^node:/] });
-await bundle.write({ file: `${fn}/index.mjs`, format: "esm" });
+await bundle.write({ file: `${fn}/index.mjs`, format: "esm", codeSplitting: false });
 await bundle.close();
 
 await writeFile(

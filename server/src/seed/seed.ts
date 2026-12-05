@@ -4,7 +4,7 @@
  * and internal marks. Mirrors the frontend's src/data/generate.ts.
  */
 import type { DB } from "../db.ts";
-import { bumpVersion, setMeta, transaction } from "../db.ts";
+import { bumpVersion, getMeta, setMeta, transaction } from "../db.ts";
 import { hashPassword } from "../auth.ts";
 import { addDays, daysBetween, iso, minutesNow, toMinutes } from "../lib/dates.ts";
 import {
@@ -70,8 +70,31 @@ export function ensureAdmin(db: DB): void {
 }
 
 export function isSeeded(db: DB): boolean {
+  if (getMeta(db, "seededAt")) return true;
   const row = db.prepare("SELECT COUNT(*) AS n FROM students").get() as { n: number };
   return row.n > 0;
+}
+
+/**
+ * Fresh start for a real deployment: the class, faculty and timetable stay,
+ * but every demo student (and anything tied to one) is removed. Real students
+ * join through sign-up and an admin's approval.
+ */
+export function removeDemoStudents(db: DB): number {
+  const n = Number((db.prepare("SELECT COUNT(*) AS n FROM students").get() as { n: number }).n);
+  db.exec("BEGIN");
+  try {
+    for (const t of ["scan_attempts", "scans", "devices", "feedback", "past_semesters", "marks", "attendance", "leaves", "my_attendance", "my_scores", "my_timetable", "my_subjects"]) {
+      db.exec(`DELETE FROM ${t}`);
+    }
+    db.exec("DELETE FROM students");
+    db.exec("COMMIT");
+    bumpVersion();
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+  return n;
 }
 
 export interface SeedResult {
