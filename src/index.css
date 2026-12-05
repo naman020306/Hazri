@@ -155,8 +155,12 @@ input[type="range"].slider::-moz-range-thumb {
   inset: 0;
   width: 35%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-  animation: shimmer 2.8s ease-in-out infinite;
   z-index: -1;
+  transform: translateX(-120%) skewX(-20deg);
+}
+/* Only sweep while hovered: an always-running sweep on every button costs frames. */
+.shimmer:hover::after {
+  animation: shimmer 1.2s ease-in-out;
 }
 
 /* Slowly drifting gradient for hero backgrounds */
@@ -167,7 +171,6 @@ input[type="range"].slider::-moz-range-thumb {
 }
 .aurora {
   background-size: 200% 200%;
-  animation: aurora 12s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -280,7 +280,7 @@ export function Layout() {
       </AnimatePresence>
 
       <div className="lg:pl-[260px]">
-        <header className="sticky top-0 z-20 border-b border-line bg-bg/80 backdrop-blur-md">
+        <header className="sticky top-0 z-20 border-b border-line bg-bg/95">
           <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
             <motion.button
               type="button"

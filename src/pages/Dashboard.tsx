@@ -161,15 +161,11 @@ export function Dashboard() {
           <motion.div
             aria-hidden
             className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-gradient-to-br from-indigo-500/20 to-purple-500/10 blur-3xl"
-            animate={{ x: [0, -40, 10, 0], y: [0, 30, -10, 0], scale: [1, 1.1, 0.95, 1] }}
-            transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
           />
           <motion.div
             aria-hidden
             className="pointer-events-none absolute -bottom-32 left-1/3 size-72 rounded-full blur-3xl"
             style={{ background: `${tone.hex}22` }}
-            animate={{ x: [0, 50, -20, 0], y: [0, -20, 10, 0] }}
-            transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
           />
           <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:p-7">
             <motion.div whileHover={{ scale: 1.04, rotate: -2 }} transition={{ type: "spring", stiffness: 300, damping: 18 }}>
@@ -191,7 +187,7 @@ export function Dashboard() {
                 {SELF_TOTAL.od > 0 && <> (incl. {SELF_TOTAL.od} on-duty)</>}. Class average is{" "}
                 <AnimatedNumber value={CLASS_AVG_ATTENDANCE} decimals={1} suffix="%" className="font-bold text-ink" />.
               </p>
-              <div className="rounded-xl border border-line bg-surface-2/80 px-4 py-3 text-sm backdrop-blur">
+              <div className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm">
                 <MarginText attended={SELF_TOTAL.attended} held={SELF_TOTAL.held} />
                 <span className="text-muted"> overall and stay above {TARGET}%.</span>
               </div>
