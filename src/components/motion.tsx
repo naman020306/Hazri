@@ -17,10 +17,8 @@ import {
   motion,
   stagger,
   useInView,
-  useMotionTemplate,
   useMotionValue,
   useReducedMotion,
-  useSpring,
   useTransform,
   type HTMLMotionProps,
   type Variants,
@@ -171,53 +169,24 @@ export function SplitText({ text, delay = 0, className }: { text: string; delay?
   );
 }
 
-/** Card with a cursor-following spotlight and a gentle 3D tilt (mouse only). */
+/**
+ * Card used across the dashboards. It used to tilt in 3D and repaint a
+ * cursor spotlight on every mouse move, which made pages with many cards lag;
+ * now it only lifts its border colour on hover (pure CSS, no JS per frame).
+ * `tilt` is accepted for compatibility and ignored.
+ */
 export function InteractiveCard({
   children,
   className,
-  tilt = 5,
+  tilt: _tilt,
   ...rest
 }: Omit<HTMLMotionProps<"div">, "children"> & { children?: ReactNode; tilt?: number }) {
-  const reduce = useReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  const px = useMotionValue(-400);
-  const py = useMotionValue(-400);
-  const rx = useSpring(0, { stiffness: 260, damping: 22 });
-  const ry = useSpring(0, { stiffness: 260, damping: 22 });
-  const spotlight = useMotionTemplate`radial-gradient(320px circle at ${px}px ${py}px, var(--spot), transparent 65%)`;
-
   return (
     <motion.div
-      ref={ref}
       variants={itemVariants}
-      onPointerMove={(e) => {
-        if (e.pointerType !== "mouse" || !ref.current) return;
-        const r = ref.current.getBoundingClientRect();
-        const x = e.clientX - r.left;
-        const y = e.clientY - r.top;
-        px.set(x);
-        py.set(y);
-        if (!reduce) {
-          ry.set((x / r.width - 0.5) * 2 * tilt);
-          rx.set(-(y / r.height - 0.5) * 2 * tilt);
-        }
-      }}
-      onPointerLeave={() => {
-        rx.set(0);
-        ry.set(0);
-      }}
-      style={{ rotateX: rx, rotateY: ry, transformPerspective: 900 }}
-      className={cx(
-        "group/card relative overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-300 hover:shadow-xl hover:shadow-indigo-500/5",
-        className,
-      )}
+      className={cx("relative overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-colors hover:border-primary/40", className)}
       {...rest}
     >
-      <motion.div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover/card:opacity-100"
-        style={{ background: spotlight }}
-      />
       <div className="relative h-full">{children}</div>
     </motion.div>
   );
