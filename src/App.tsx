@@ -4,8 +4,17 @@ import { MotionConfig, preloadFeatures } from "motion/react";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./lib/toast";
 // Pages load on demand: the first screen only downloads its own code.
-const page = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) =>
-  lazy(() => load().then((m) => ({ default: m[name] as () => ReactNode })));
+const loaders: (() => Promise<unknown>)[] = [];
+const page = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) => {
+  loaders.push(load);
+  return lazy(() => load().then((m) => ({ default: m[name] as () => ReactNode })));
+};
+
+/** Once the first screen is up and the browser is idle, fetch every page's code so later screens open instantly. */
+function prefetchPages() {
+  const idle = (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1200));
+  idle(() => loaders.forEach((l) => l().catch(() => {})));
+}
 const Dashboard = page(() => import("./pages/Dashboard"), "Dashboard");
 const HourWise = page(() => import("./pages/HourWise"), "HourWise");
 const Planner = page(() => import("./pages/Planner"), "Planner");
@@ -47,6 +56,7 @@ export function App() {
   // sliding pill or drag isn't missed.
   useEffect(() => {
     preloadFeatures().catch(() => {});
+    prefetchPages();
   }, []);
 
   return (

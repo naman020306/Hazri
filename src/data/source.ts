@@ -17,7 +17,7 @@
 import { useSyncExternalStore } from "react";
 import * as cfg from "./config";
 import * as gen from "./generate";
-import { auth, fetchSnapshot, getSession, setSession, type AuthSession, type Snapshot } from "./api";
+import { auth, fetchSnapshot, getSession, setSession, type AuthSession, type SignedIn, type Snapshot } from "./api";
 import { addDays, fromIso, iso } from "../lib/dates";
 import { pct } from "../lib/attendance";
 
@@ -217,16 +217,24 @@ export async function refreshData(): Promise<boolean> {
 
 /** Sign in with roll / faculty id / admin id + password, then load that person's data. */
 export async function signInWithPassword(id: string, password: string): Promise<AuthSession> {
-  const s = await auth.password(id, password);
-  await refreshData();
-  return s;
+  return opened(await auth.password(id, password));
+}
+
+/** Use the snapshot that came with the sign-in; fetch it only if it didn't. */
+async function opened(r: SignedIn): Promise<AuthSession> {
+  if (r.snapshot) {
+    apply(r.snapshot);
+    NEEDS_LOGIN = false;
+    notify();
+  } else {
+    await refreshData();
+  }
+  return r.session;
 }
 
 /** Sign in with the credential Google Identity Services returned. */
 export async function signInWithGoogle(credential: string): Promise<AuthSession> {
-  const s = await auth.google(credential);
-  await refreshData();
-  return s;
+  return opened(await auth.google(credential));
 }
 
 export function signOut(): void {
