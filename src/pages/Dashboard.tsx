@@ -103,7 +103,7 @@ function TodayCard() {
                   style={{ background: slot.subject?.color ?? "var(--border)" }}
                   initial={{ scaleY: 0 }}
                   animate={{ scaleY: 1 }}
-                  transition={{ delay: 0.3 + i * 0.05, duration: 0.5, ease: EASE_OUT }}
+                  transition={{ delay: 0.3 + i * 0.05, duration: 0.2, ease: EASE_OUT }}
                 />
                 {slot.subject ? (
                   <>
@@ -116,7 +116,7 @@ function TodayCard() {
                             className="h-full rounded-full bg-primary"
                             initial={{ width: 0 }}
                             animate={{ width: `${st.progress * 100}%` }}
-                            transition={{ duration: 1.2, ease: EASE_OUT }}
+                            transition={{ duration: 0.3, ease: EASE_OUT }}
                           />
                         </div>
                       )}
@@ -325,7 +325,7 @@ export function Dashboard() {
                 <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={axisTick} axisLine={false} tickLine={false} unit="%" />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--surface-2)" }} />
                 <ReferenceLine y={TARGET} stroke="#f43f5e" strokeDasharray="5 4" label={{ value: `${TARGET}%`, fill: "#f43f5e", fontSize: 11, position: "insideTopLeft" }} />
-                <Bar dataKey="weekly" name="This week" fill="url(#weeklyBar)" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={900} />
+                <Bar dataKey="weekly" name="This week" fill="url(#weeklyBar)" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={350} />
                 <Line
                   dataKey="cumulative"
                   name="Overall"
@@ -334,7 +334,7 @@ export function Dashboard() {
                   dot={false}
                   activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--surface)" }}
                   type="monotone"
-                  animationDuration={1600}
+                  animationDuration={350}
                 />
               </ComposedChart>
             </ResponsiveContainer>

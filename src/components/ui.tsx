@@ -61,7 +61,7 @@ export function PageHeader({ title, description, children }: { title: string; de
           <motion.p
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.22, duration: 0.6, ease: EASE_OUT }}
+            transition={{ delay: 0.04, duration: 0.24, ease: EASE_OUT }}
             className="mt-1 max-w-2xl text-sm text-muted"
           >
             {description}
@@ -69,7 +69,7 @@ export function PageHeader({ title, description, children }: { title: string; de
         )}
       </div>
       {children && (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.6, ease: EASE_OUT }}>
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06, duration: 0.24, ease: EASE_OUT }}>
           {children}
         </motion.div>
       )}
@@ -150,7 +150,7 @@ export function Ring({
           strokeDasharray={c}
           initial={{ strokeDashoffset: c }}
           animate={{ strokeDashoffset: inView ? c * (1 - v / 100) : c }}
-          transition={{ duration: 1.4, ease: EASE_OUT }}
+          transition={{ duration: 0.3, ease: EASE_OUT }}
           style={{ transition: "stroke 0.4s", filter: glow }}
         />
       </svg>
@@ -158,7 +158,7 @@ export function Ring({
         <motion.span
           initial={{ opacity: 0 }}
           animate={{ opacity: inView ? 1 : 0 }}
-          transition={{ delay: 0.9 }}
+          transition={{ delay: 0.1 }}
           className="absolute h-[3px] rounded-full bg-ink/60"
           style={{
             width: stroke + 6,
@@ -204,7 +204,7 @@ export function MarginBar({ value, target, color }: { value: number; target: num
         style={{ background: color }}
         initial={{ width: "0%" }}
         animate={{ width: inView ? `${Math.min(100, Math.max(0, value))}%` : "0%" }}
-        transition={{ duration: 1.1, ease: EASE_OUT, delay: 0.15 }}
+        transition={{ duration: 0.3, ease: EASE_OUT, delay: 0.03 }}
       />
       <div className="absolute -top-1 h-4 w-0.5 rounded-full bg-ink/70" style={{ left: `${target}%` }} title={`${target}% target`} />
     </div>

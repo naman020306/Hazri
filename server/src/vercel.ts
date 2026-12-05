@@ -3,8 +3,8 @@
  *
  * The SQLite file lives in /tmp, which Vercel throws away. With a Blob store
  * connected (BLOB_READ_WRITE_TOKEN), the file is loaded from it on a cold
- * start, re-checked every few seconds, and saved after every change before the
- * reply goes out, so sign-ups, approvals and marks are kept for good.
+ * start, re-checked every few seconds, and saved right after every change (the
+ * reply goes out first, so nobody waits on the upload).
  * Without one, each instance starts from a fresh seed (the old demo behaviour).
  */
 import "./vercel-env.ts";
@@ -19,11 +19,12 @@ import { authSecret, hashPassword } from "./auth.ts";
 import { randomBytes } from "node:crypto";
 import { StaleWrite, persistent, pull, push, sinceCheck } from "./persist.ts";
 import { sendJson } from "./http.ts";
+import { waitUntil } from "@vercel/functions";
 
 const FILE = process.env.DB_PATH!;
 /** How stale a read may be when another instance saved meanwhile. */
-const RECHECK_MS = 10_000;
-const WRITE_RECHECK_MS = 2_000;
+const RECHECK_MS = 15_000;
+const WRITE_RECHECK_MS = 5_000;
 
 /** SQLite's count of rows changed on this connection: if it moved, the request wrote something. */
 const changes = (): number => Number((db!.prepare("SELECT total_changes() AS n").get() as { n: number }).n);
@@ -85,46 +86,43 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Saves after the reply has gone out; the next request on this instance waits for it. */
+let saving: Promise<void> = Promise.resolve();
+let checking = false;
+function saveInBackground() {
+  saving = push(db!).catch(async (e) => {
+    // Lost the race with another instance (or the network failed): take the saved copy.
+    console.error("save failed", e instanceof StaleWrite ? "(stale)" : e);
+    const saved = await pull(true).catch(() => null);
+    if (saved) open(saved);
+  });
+  waitUntil(saving);
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse) {
   if (!handle) await init();
-  const writes = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
-  // Before a change, be sure we hold the latest copy (another instance may have saved).
+  await saving;
+  // Signing in only reads, so it never waits for the freshness check either.
+  const signIn = (req.url ?? "").startsWith("/api/auth/login") || (req.url ?? "").startsWith("/api/auth/google");
+  const writes = !signIn && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
   if (persistent() && sinceCheck() > (writes ? WRITE_RECHECK_MS : RECHECK_MS)) {
-    const newer = await pull();
-    if (newer) open(newer);
-  }
-  if (!persistent() || !writes) return handle!(req, res);
-
-  // Hold the reply until the change is saved, so "approved" means saved.
-  let head: Parameters<ServerResponse["writeHead"]> | null = null;
-  let body: unknown;
-  const realHead = res.writeHead.bind(res);
-  const realEnd = res.end.bind(res);
-  res.writeHead = ((...a: Parameters<ServerResponse["writeHead"]>) => ((head = a), res)) as ServerResponse["writeHead"];
-  res.end = ((chunk?: unknown) => ((body = chunk), res)) as ServerResponse["end"];
-  const before = changes();
-  await handle!(req, res);
-  const changed = changes() !== before;
-  res.writeHead = realHead;
-  res.end = realEnd;
-
-  const h = head as Parameters<ServerResponse["writeHead"]> | null;
-  const status = Number(h?.[0] ?? res.statusCode);
-  if (status < 400 && changed) {
-    try {
-      await push(db!);
-    } catch (e) {
-      // Not saved: drop the local change (take the saved copy again) and ask for a retry.
-      const saved = await pull(true).catch(() => null);
-      if (saved) open(saved);
-      const msg = e instanceof StaleWrite ? "Someone else saved at the same moment. Please try again." : "Couldn't save the change. Please try again.";
-      if (!(e instanceof StaleWrite)) console.error(e);
-      sendJson(res, 409, { error: { code: "save_conflict", message: msg } });
-      return;
+    if (writes) {
+      // Before a change, be sure we hold the latest copy (another instance may have saved).
+      const newer = await pull();
+      if (newer) open(newer);
+    } else if (!checking) {
+      // Reads never wait for the check: it runs after this reply.
+      checking = true;
+      waitUntil(serial(async () => {
+        const newer = await pull().catch(() => null);
+        if (newer) open(newer);
+      }).finally(() => (checking = false)));
     }
   }
-  if (h) realHead(...h);
-  realEnd(body as string);
+  if (!persistent() || (!writes && !signIn)) return handle!(req, res);
+  const before = changes();
+  await handle!(req, res);
+  if (res.statusCode < 400 && changes() !== before) saveInBackground();
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {

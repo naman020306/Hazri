@@ -115,7 +115,7 @@ export function Login() {
       <motion.div
         initial={{ opacity: 0, y: 24, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.6, ease: EASE_OUT }}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
         className="relative w-full max-w-[440px]"
       >
         <div className="mb-6 flex items-center justify-center gap-3">

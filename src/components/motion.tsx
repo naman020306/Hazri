@@ -35,14 +35,14 @@ function cx(...parts: (string | false | null | undefined)[]): string {
 
 /** Variants for anything that should rise into place inside a RevealGroup. */
 export const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 18, scale: 0.985 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.6, ease: EASE_OUT } },
+  hidden: { opacity: 0, y: 6 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT } },
 };
 
 /** Slide in from the left — for list rows. Pass the row index as `custom`. */
 export const rowVariants: Variants = {
   hidden: { opacity: 0, x: -10 },
-  show: (i: number = 0) => ({ opacity: 1, x: 0, transition: { delay: 0.12 + i * 0.035, duration: 0.45, ease: EASE_OUT } }),
+  show: (i: number = 0) => ({ opacity: 1, x: 0, transition: { delay: Math.min(i, 8) * 0.015, duration: 0.18, ease: EASE_OUT } }),
 };
 
 /** Returns a ref + the variant label to animate to, flipping to "show" once in view. */
@@ -59,7 +59,7 @@ export function useReveal<T extends Element>() {
 export function RevealGroup({
   children,
   className,
-  gap = 0.07,
+  gap = 0.02,
   delay = 0,
   ...rest
 }: HTMLMotionProps<"div"> & { gap?: number; delay?: number }) {
@@ -84,7 +84,7 @@ export function AnimatedNumber({
   decimals = 0,
   prefix = "",
   suffix = "",
-  duration = 1.1,
+  duration = 0.45,
   className,
 }: {
   value: number;
@@ -158,7 +158,7 @@ export function SplitText({ text, delay = 0, className }: { text: string; delay?
                 className="inline-block"
                 initial={{ y: "105%", rotate: 4 }}
                 animate={{ y: "0%", rotate: 0 }}
-                transition={{ delay: delay + i * 0.06, duration: 0.7, ease: EASE_OUT }}
+                transition={{ delay: Math.min(delay, 0.1) + i * 0.02, duration: 0.3, ease: EASE_OUT }}
               >
                 {w}
               </motion.span>
