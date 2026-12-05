@@ -82,6 +82,9 @@ export const auth = {
     setSession(s);
     return s;
   },
+  /** Student self sign-up; the account waits for an admin's approval. */
+  signup: (username: string, name: string, password: string) =>
+    api<{ ok: true; username: string; message: string }>("/api/auth/signup", { body: { username, name, password }, token: "" }),
   async google(credential: string): Promise<AuthSession> {
     const s = sessionFrom(await api<AuthReply>("/api/auth/google", { body: { credential }, token: "" }));
     setSession(s);

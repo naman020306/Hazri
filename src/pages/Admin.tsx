@@ -410,6 +410,8 @@ function StudentsTab() {
   const [secret, setSecret] = useState<string | null>(null);
   const [form, setForm] = useState({ roll: "", name: "", pastClasses: "present" });
 
+  const signups = useLoad<{ username: string; name: string; createdAt: string }[]>("/api/admin/signups");
+
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return (data ?? []).filter((r) => !s || r.roll.toLowerCase().includes(s) || r.name.toLowerCase().includes(s));
@@ -417,6 +419,39 @@ function StudentsTab() {
 
   return (
     <>
+      {signups.data && signups.data.length > 0 && (
+        <Card>
+          <CardHeader icon={UserPlus} title={`Waiting for approval (${signups.data.length})`} subtitle="Students who created their own account. Approve to add them to every class." />
+          <ul className="mt-3 divide-y divide-line">
+            {signups.data.map((s) => (
+              <li key={s.username} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
+                <span className="font-mono text-[12.5px] font-bold text-ink">{s.username}</span>
+                <span className="flex-1 text-sm text-ink">{s.name}</span>
+                <span className="text-[11.5px] text-muted">{new Date(s.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                <button
+                  type="button"
+                  className={primaryBtn}
+                  disabled={busy}
+                  onClick={() => void run(() => admin.send("POST", `/api/admin/signups/${s.username}/approve`, {}), `${s.name} is now a student`, () => { signups.reload(); reload(); })}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className={dangerBtn}
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm(`Reject ${s.username}'s sign-up?`)) void run(() => admin.send("DELETE", `/api/admin/signups/${s.username}`), "Sign-up rejected", signups.reload);
+                  }}
+                >
+                  Reject
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="p-2" />
+        </Card>
+      )}
       <Card>
         <CardHeader icon={UserPlus} title="Add a student" subtitle="Classes already held count as present unless you choose absent" />
         <form

@@ -55,6 +55,10 @@ export function Login() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [googleId, setGoogleId] = useState<string | null | undefined>(undefined);
+  const [signup, setSignup] = useState(false);
+  const [name, setName] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [created, setCreated] = useState("");
   const googleBtn = useRef<HTMLDivElement>(null);
 
   const done = (s: AuthSession) => {
@@ -155,6 +159,61 @@ export function Login() {
             />
           </div>
 
+          {signup ? (
+            <form
+              className="mt-5 space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError("");
+                if (password !== confirm) return setError("Passwords don't match");
+                setBusy("signup");
+                try {
+                  const r = await auth.signup(id.trim(), name.trim(), password);
+                  setCreated(`${r.message} Your username is ${r.username}.`);
+                  setPassword("");
+                  setConfirm("");
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : String(err));
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            >
+              <p className="text-[13px] font-semibold text-ink">Create a student account</p>
+              {created ? (
+                <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-[13px] text-emerald-700 dark:text-emerald-300">{created}</p>
+              ) : (
+                <>
+                  {[
+                    { label: "Username (your roll number works best)", value: id, set: setId, type: "text", auto: "username", ph: "24CSE061" },
+                    { label: "Full name", value: name, set: setName, type: "text", auto: "name", ph: "Your name" },
+                    { label: "Password (6+ characters)", value: password, set: setPassword, type: "password", auto: "new-password", ph: "" },
+                    { label: "Confirm password", value: confirm, set: setConfirm, type: "password", auto: "new-password", ph: "" },
+                  ].map((f) => (
+                    <label key={f.label} className="block">
+                      <span className="mb-1 block text-[12px] font-semibold text-muted">{f.label}</span>
+                      <input
+                        type={f.type}
+                        className="w-full rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-sm text-ink outline-none transition-colors focus:border-primary"
+                        value={f.value}
+                        onChange={(e) => f.set(e.target.value)}
+                        placeholder={f.ph}
+                        autoComplete={f.auto}
+                        required
+                      />
+                    </label>
+                  ))}
+                  {error && <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[13px] text-rose-600 dark:text-rose-400">{error}</p>}
+                  <button type="submit" disabled={!!busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 py-3 text-sm font-bold text-white disabled:opacity-60">
+                    {busy === "signup" ? <LoaderCircle size={16} className="animate-spin" /> : <UserRound size={16} />} Create account
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => { setSignup(false); setCreated(""); setError(""); }} className="w-full text-center text-[12.5px] font-semibold text-primary">
+                Back to sign in
+              </button>
+            </form>
+          ) : (
           <form
             className="mt-5 space-y-3"
             onSubmit={(e) => {
@@ -203,7 +262,16 @@ export function Login() {
             >
               {busy === "password" ? <LoaderCircle size={16} className="animate-spin" /> : <LogIn size={16} />} Sign in as {meta.label.toLowerCase()}
             </motion.button>
+            {who === "student" && (
+              <p className="text-center text-[12.5px] text-muted">
+                New student?{" "}
+                <button type="button" onClick={() => { setSignup(true); setError(""); }} className="font-bold text-primary">
+                  Create an account
+                </button>
+              </p>
+            )}
           </form>
+          )}
 
           <div className="my-5 flex items-center gap-3 text-[11px] font-semibold tracking-wider text-muted uppercase">
             <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
