@@ -516,3 +516,13 @@ export const mine = {
   mark: (date: string, period: number, mark: "P" | "A" | "OD" | "C" | null) =>
     api<{ day: MyDay }>("/api/me/attendance", { method: "PUT", body: { date, period, mark } }),
 };
+
+export const myScores = {
+  get: () =>
+    api<{
+      components: { theory: { key: string; label: string; max: number }[]; lab: { key: string; label: string; max: number }[] };
+      scores: { subjectId: string; component: string; value: number }[];
+    }>("/api/me/scores"),
+  set: (subjectId: string, component: string, value: number | null) =>
+    api<{ ok: true }>("/api/me/scores", { method: "PUT", body: { subjectId, component, value } }),
+};
