@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router";
-import { AnimatePresence, LayoutGroup, motion, useScroll, useSpring } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
   Bell,
   Calculator,
@@ -227,8 +227,6 @@ export function Layout() {
   }, [location.pathname]);
   // Header + sidebar re-render after refreshData(); pages read fresh data on their next visit.
   useDataVersion();
-  const { scrollYProgress } = useScroll();
-  const progress = useSpring(scrollYProgress, { stiffness: 220, damping: 32, restDelta: 0.001 });
 
   useEffect(() => {
     if (!open) return;
@@ -362,11 +360,6 @@ export function Layout() {
               </motion.button>
             </div>
           </div>
-          {/* reading progress */}
-          <motion.div
-            className="absolute inset-x-0 -bottom-px h-[2px] origin-left bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500"
-            style={{ scaleX: progress }}
-          />
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           {/* New page shows at once (no wait for the old one to fade out). */}

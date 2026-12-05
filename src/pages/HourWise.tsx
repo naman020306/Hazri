@@ -227,12 +227,7 @@ function SessionDetail({ session, onClose }: { session: Session; onClose: () => 
   return (
     <div>
       <div className="relative overflow-hidden px-6 pt-6 pb-5 text-white" style={{ background: `linear-gradient(135deg, ${subj.color}, ${subj.color}bb)` }}>
-        <motion.div
-          aria-hidden
-          className="absolute -top-10 -right-10 size-40 rounded-full bg-white/15 blur-2xl"
-          animate={{ scale: [1, 1.2, 1] }}
-          transition={{ duration: 4, repeat: Infinity }}
-        />
+        <div aria-hidden className="absolute -top-10 -right-10 size-40 rounded-full" style={{ background: "radial-gradient(circle, rgba(255,255,255,0.18), transparent 70%)" }} />
         <button
           type="button"
           autoFocus

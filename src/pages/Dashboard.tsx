@@ -159,15 +159,8 @@ export function Dashboard() {
       <RevealGroup className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         {/* Hero */}
         <Card className="relative overflow-hidden xl:col-span-2">
-          <motion.div
-            aria-hidden
-            className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-gradient-to-br from-indigo-500/20 to-purple-500/10 blur-3xl"
-          />
-          <motion.div
-            aria-hidden
-            className="pointer-events-none absolute -bottom-32 left-1/3 size-72 rounded-full blur-3xl"
-            style={{ background: `${tone.hex}22` }}
-          />
+          {/* Soft colour wash: a static gradient (big blurred blobs were costly to paint). */}
+          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(420px circle at 90% 0%, rgba(99,102,241,0.14), transparent 70%), radial-gradient(380px circle at 40% 110%, ${tone.hex}1a, transparent 70%)` }} />
           <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:p-7">
             <motion.div whileHover={{ scale: 1.04, rotate: -2 }} transition={{ type: "spring", stiffness: 300, damping: 18 }}>
               <Ring value={overall} size={168} stroke={14} color={tone.hex} marker={TARGET}>
