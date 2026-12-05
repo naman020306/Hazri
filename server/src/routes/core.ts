@@ -1,0 +1,215 @@
+/** Health, sign-in, config and the one-call snapshot the frontend boots from. */
+import type { DB } from "../db.ts";
+import { getMeta } from "../db.ts";
+import { AUTH_REQUIRED, signToken, verifyPassword } from "../auth.ts";
+import { forbidden, obj, str, unauthorized, type Router, type Ctx } from "../http.ts";
+import { anonymiseFor, requireUser, targetParam } from "../guards.ts";
+import { iso } from "../lib/dates.ts";
+import {
+  base,
+  classAvgAttendance,
+  classRows,
+  currentWeek,
+  facultySummary,
+  nextTeachingDay,
+  pastSemesters,
+  projectedSgpa,
+  scheduleFor,
+  selfDays,
+  selfMarksMap,
+  selfMarksSummary,
+  selfOf,
+  selfOverallRank,
+  selfPatterns,
+  selfSummary,
+  selfTotal,
+  selfWeeklyTrend,
+  studentProfile,
+} from "../stats.ts";
+
+export function buildConfig(db: DB, studentIdx: number | null) {
+  const b = base(db);
+  return {
+    semester: b.semester,
+    student: studentIdx === null ? null : studentProfile(db, studentIdx),
+    periods: b.periods,
+    faculty: b.faculty,
+    subjects: b.subjects,
+    timetable: b.timetable,
+    holidays: [...b.holidays].map(([date, label]) => ({ date, label })),
+    classSize: b.students.length,
+    pastSemesters: studentIdx === null ? [] : pastSemesters(db, studentIdx),
+    components: b.components,
+    internalMax: b.internalMax,
+    endSemMax: b.endSemMax,
+    grades: b.grades,
+  };
+}
+
+function cgpa(past: { sgpa: number; credits: number }[], current?: { sgpa: number; credits: number }) {
+  const all = current ? [...past, current] : past;
+  const credits = all.reduce((a, s) => a + s.credits, 0);
+  return credits ? +(all.reduce((a, s) => a + s.sgpa * s.credits, 0) / credits).toFixed(2) : 0;
+}
+
+export function marksPayload(db: DB, idx: number) {
+  const b = base(db);
+  const self = selfOf(db, b, idx);
+  const subjects = selfMarksSummary(b, self);
+  const sgpa = projectedSgpa(subjects);
+  const past = pastSemesters(db, idx);
+  const credits = b.subjects.reduce((a, s) => a + s.credits, 0);
+  return {
+    subjects,
+    overallRank: selfOverallRank(b, self),
+    classSize: b.students.length,
+    projectedSgpa: sgpa,
+    pastSemesters: past,
+    cgpa: { current: cgpa(past), projected: cgpa(past, { sgpa, credits }) },
+  };
+}
+
+export function registerCore(r: Router, db: DB) {
+  r.get("/api/health", () => ({
+    ok: true,
+    now: new Date().toISOString(),
+    today: iso(new Date()),
+    seededAt: getMeta<string>(db, "seededAt") ?? null,
+    demo: getMeta<boolean>(db, "autofill") === true,
+    authRequired: AUTH_REQUIRED,
+  }));
+
+  r.get("/api/routes", () => r.list());
+
+  // ------------------------------------------------------------ auth
+
+  r.post("/api/auth/login", (ctx) => {
+    const body = obj(ctx.body);
+    const id = str(body, "id", { max: 64 }).trim();
+    const password = str(body, "password", { max: 200 });
+    const student = db.prepare("SELECT idx, password_hash AS hash FROM students WHERE roll = ? COLLATE NOCASE").get(id) as
+      | { idx: number; hash: string | null }
+      | undefined;
+    if (student && verifyPassword(password, student.hash)) {
+      return { ...signToken(db, "student", String(student.idx)), user: { role: "student", ...studentProfile(db, student.idx) } };
+    }
+    const fac = db.prepare("SELECT id, name, password_hash AS hash FROM faculty WHERE id = ? COLLATE NOCASE").get(id) as
+      | { id: string; name: string; hash: string | null }
+      | undefined;
+    if (fac && verifyPassword(password, fac.hash)) {
+      return { ...signToken(db, "faculty", fac.id), user: { role: "faculty", id: fac.id, name: fac.name } };
+    }
+    const admin = db.prepare("SELECT id, name, password_hash AS hash FROM admins WHERE id = ? COLLATE NOCASE").get(id) as
+      | { id: string; name: string; hash: string }
+      | undefined;
+    if (admin && verifyPassword(password, admin.hash)) {
+      return { ...signToken(db, "admin", admin.id), user: { role: "admin", id: admin.id, name: admin.name } };
+    }
+    throw unauthorized("Wrong ID or password");
+  });
+
+  /** Demo mode only: a token for any student/faculty without a password. */
+  r.post("/api/auth/demo", (ctx) => {
+    if (AUTH_REQUIRED) throw forbidden("Demo sign-in is off (AUTH_REQUIRED=1)");
+    const body = obj(ctx.body ?? {});
+    const role = str(body, "role", { optional: true }) || "student";
+    if (role === "admin") {
+      const a = db.prepare("SELECT id, name FROM admins ORDER BY id LIMIT 1").get() as { id: string; name: string };
+      return { ...signToken(db, "admin", a.id), user: { role: "admin", id: a.id, name: a.name } };
+    }
+    if (role === "faculty") {
+      const id = str(body, "id", { optional: true }) || "f1";
+      const fac = db.prepare("SELECT id, name FROM faculty WHERE id = ?").get(id) as { id: string; name: string } | undefined;
+      if (!fac) throw unauthorized(`Unknown faculty ${id}`);
+      return { ...signToken(db, "faculty", fac.id), user: { role: "faculty", id: fac.id, name: fac.name } };
+    }
+    const roll = str(body, "id", { optional: true });
+    const row = (roll
+      ? db.prepare("SELECT idx FROM students WHERE roll = ? COLLATE NOCASE").get(roll)
+      : db.prepare("SELECT idx FROM students WHERE idx = ?").get(getMeta<number>(db, "selfIdx") ?? 0)) as { idx: number } | undefined;
+    if (!row) throw unauthorized(`Unknown student ${roll}`);
+    return { ...signToken(db, "student", String(row.idx)), user: { role: "student", ...studentProfile(db, row.idx) } };
+  });
+
+  r.get("/api/auth/me", (ctx) => {
+    const u = requireUser(ctx);
+    if (u.role === "student") return { role: u.role, demo: u.demo, profile: studentProfile(db, Number(u.id)) };
+    if (u.role === "admin") return { role: u.role, demo: false, profile: db.prepare("SELECT id, name FROM admins WHERE id = ?").get(u.id) };
+    const fac = base(db).facultyById.get(u.id);
+    return { role: u.role, demo: false, profile: fac, subjects: base(db).subjects.filter((s) => s.facultyId === u.id) };
+  });
+
+  // ------------------------------------------------------------ config + snapshot
+
+  r.get("/api/config", (ctx) => {
+    const u = requireUser(ctx);
+    return buildConfig(db, u.role === "student" ? Number(u.id) : null);
+  });
+
+  /**
+   * Everything src/data/source.ts exports, in one response, so the frontend
+   * can fetch once before its first render and keep its synchronous API.
+   */
+  r.get("/api/snapshot", (ctx: Ctx) => {
+    const u = requireUser(ctx);
+    const b = base(db);
+    const target = targetParam(ctx, b.semester.targetDefault);
+    const now = new Date();
+    const todayIso = iso(now);
+    const anon = anonymiseFor(ctx);
+    const shared = {
+      meta: {
+        generatedAt: now.toISOString(),
+        today: todayIso,
+        target,
+        demo: getMeta<boolean>(db, "autofill") === true,
+        authRequired: AUTH_REQUIRED,
+        role: u.role,
+      },
+      config: buildConfig(db, u.role === "student" ? Number(u.id) : null),
+      students: b.students.map((st, p) => {
+        const hide = anon && st.idx !== anon.anonymiseExcept;
+        const a = b.attended[p].reduce((x, y) => x + y, 0);
+        const h = b.held.reduce((x, y) => x + y, 0);
+        const internal = b.internal[p].reduce((x, y) => x + y, 0);
+        return {
+          idx: st.idx,
+          roll: hide ? "" : st.roll,
+          name: hide ? `Student ${p + 1}` : st.name,
+          base: h ? +(a / h).toFixed(3) : 1,
+          ability: b.subjects.length ? +(internal / (b.subjects.length * b.internalMax)).toFixed(3) : 0,
+        };
+      }),
+      sessions: b.sessions,
+      holidayByDate: Object.fromEntries(b.holidays),
+      currentWeek: currentWeek(b, now),
+      classAvgAttendance: classAvgAttendance(b),
+      facultySummary: facultySummary(b),
+      classRows: Object.fromEntries(b.subjects.map((s) => [s.id, classRows(b, s.id, anon)])),
+    };
+    if (u.role !== "student") return { ...shared, self: null };
+
+    const idx = Number(u.id);
+    const self = selfOf(db, b, idx);
+    const summary = selfSummary(b, self, target);
+    return {
+      ...shared,
+      self: {
+        idx,
+        marks: selfMarksMap(self),
+        summary,
+        total: selfTotal(summary, target),
+        weeklyTrend: selfWeeklyTrend(b, self, now),
+        patterns: Object.fromEntries([["ALL", selfPatterns(b, self)], ...b.subjects.map((s) => [s.id, selfPatterns(b, self, s.id)])]),
+        days: selfDays(b, self),
+        today: { date: todayIso, slots: scheduleFor(b, self, todayIso) },
+        nextTeachingDay: nextTeachingDay(b, self, now),
+        ...(() => {
+          const m = marksPayload(db, idx);
+          return { marksSummary: m.subjects, overallRank: m.overallRank, projectedSgpa: m.projectedSgpa, cgpa: m.cgpa };
+        })(),
+      },
+    };
+  });
+
+}
