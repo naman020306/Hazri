@@ -29,7 +29,7 @@ function PageLoading() {
   );
 }
 
-import { ROLE_HOME, ROLE_PAGES, SESSIONS, SUBJECTS, getSession, mustSignIn, useDataVersion } from "./data/source";
+import { ROLE_HOME, ROLE_PAGES, SUBJECTS, getSession, mustSignIn, useDataVersion } from "./data/source";
 
 /** On the API, everything needs a sign-in, and each role only reaches its own pages. */
 function RequireSignIn({ children }: { children: ReactNode }) {
@@ -38,8 +38,9 @@ function RequireSignIn({ children }: { children: ReactNode }) {
   if (mustSignIn()) return <Navigate to="/login" replace state={{ from: pathname }} />;
   const s = getSession();
   if (s && !ROLE_PAGES[s.role].includes(pathname)) return <Navigate to={ROLE_HOME[s.role]} replace />;
-  // A student's pages are built from their own subjects: set those up first.
-  if (s?.role === "student" && pathname !== "/subjects" && (SUBJECTS.length === 0 || SESSIONS.length === 0)) {
+  // A student's pages are built from their own subjects: add at least one first.
+  // (A timetable is optional: subjects with only "classes held so far" still work.)
+  if (s?.role === "student" && pathname !== "/subjects" && SUBJECTS.length === 0) {
     return <Navigate to="/subjects" replace />;
   }
   return <>{children}</>;
