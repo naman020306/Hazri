@@ -86,7 +86,7 @@ export interface Grade {
 
 // ------------------------------------------------------------------ section-wide cache
 
-interface Base {
+export interface Base {
   version: number;
   semester: Semester;
   periods: Period[];

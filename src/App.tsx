@@ -13,7 +13,8 @@ import { FacultyAnalysis } from "./pages/FacultyAnalysis";
 import { LiveSession } from "./pages/LiveSession";
 import { Admin } from "./pages/Admin";
 import { Login } from "./pages/Login";
-import { ROLE_HOME, ROLE_PAGES, getSession, mustSignIn, useDataVersion } from "./data/source";
+import { MySubjects } from "./pages/MySubjects";
+import { ROLE_HOME, ROLE_PAGES, SESSIONS, SUBJECTS, getSession, mustSignIn, useDataVersion } from "./data/source";
 
 /** On the API, everything needs a sign-in, and each role only reaches its own pages. */
 function RequireSignIn({ children }: { children: ReactNode }) {
@@ -22,6 +23,10 @@ function RequireSignIn({ children }: { children: ReactNode }) {
   if (mustSignIn()) return <Navigate to="/login" replace state={{ from: pathname }} />;
   const s = getSession();
   if (s && !ROLE_PAGES[s.role].includes(pathname)) return <Navigate to={ROLE_HOME[s.role]} replace />;
+  // A student's pages are built from their own subjects: set those up first.
+  if (s?.role === "student" && pathname !== "/subjects" && (SUBJECTS.length === 0 || SESSIONS.length === 0)) {
+    return <Navigate to="/subjects" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -54,6 +59,7 @@ export function App() {
               <Route path="faculty" element={<FacultyAnalysis />} />
               <Route path="live" element={<LiveSession />} />
               <Route path="admin" element={<Admin />} />
+              <Route path="subjects" element={<MySubjects />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

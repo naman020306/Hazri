@@ -197,6 +197,39 @@ CREATE TABLE IF NOT EXISTS admins (
 );
 
 -- Every change an admin makes: who, what, when.
+-- Each student's own subjects, timetable and hour-by-hour attendance (personal tracker).
+CREATE TABLE IF NOT EXISTS my_subjects (
+  student_idx   INTEGER NOT NULL,
+  id            TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  short         TEXT NOT NULL,
+  code          TEXT NOT NULL DEFAULT '',
+  type          TEXT NOT NULL DEFAULT 'theory',
+  credits       REAL NOT NULL DEFAULT 3,
+  faculty_name  TEXT NOT NULL DEFAULT '',
+  room          TEXT NOT NULL DEFAULT '',
+  color         TEXT NOT NULL,
+  base_held     INTEGER NOT NULL DEFAULT 0,
+  base_attended INTEGER NOT NULL DEFAULT 0,
+  ord           INTEGER NOT NULL,
+  PRIMARY KEY (student_idx, id)
+);
+CREATE TABLE IF NOT EXISTS my_timetable (
+  student_idx INTEGER NOT NULL,
+  weekday     INTEGER NOT NULL,
+  period      INTEGER NOT NULL,
+  subject_id  TEXT NOT NULL,
+  PRIMARY KEY (student_idx, weekday, period)
+);
+CREATE TABLE IF NOT EXISTS my_attendance (
+  student_idx INTEGER NOT NULL,
+  date        TEXT NOT NULL,
+  period      INTEGER NOT NULL,
+  subject_id  TEXT NOT NULL,
+  mark        TEXT NOT NULL CHECK (mark IN ('P', 'A', 'OD', 'C')),
+  PRIMARY KEY (student_idx, date, period)
+);
+
 -- Students who signed up themselves, waiting for an admin to approve them.
 CREATE TABLE IF NOT EXISTS signups (
   username      TEXT PRIMARY KEY COLLATE NOCASE,

@@ -39,6 +39,9 @@ import {
 } from "./demo-config.ts";
 
 const TABLES_IN_DELETE_ORDER = [
+  "my_attendance",
+  "my_timetable",
+  "my_subjects",
   "signups",
   "scan_attempts",
   "scans",

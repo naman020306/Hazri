@@ -5,6 +5,7 @@ import { AUTH_REQUIRED, hashPassword, signToken, verifyPassword } from "../auth.
 import { badRequest, conflict, forbidden, obj, str, unauthorized, type Router, type Ctx } from "../http.ts";
 import { anonymiseFor, requireUser, targetParam } from "../guards.ts";
 import { iso } from "../lib/dates.ts";
+import { personalSnapshot } from "../personal.ts";
 import { bootstrapAdminEmails, googleClientId, verifyGoogleIdToken } from "../google.ts";
 import {
   base,
@@ -12,19 +13,11 @@ import {
   classRows,
   currentWeek,
   facultySummary,
-  nextTeachingDay,
   pastSemesters,
   projectedSgpa,
-  scheduleFor,
-  selfDays,
-  selfMarksMap,
   selfMarksSummary,
   selfOf,
   selfOverallRank,
-  selfPatterns,
-  selfSummary,
-  selfTotal,
-  selfWeeklyTrend,
   studentProfile,
 } from "../stats.ts";
 
@@ -221,6 +214,17 @@ export function registerCore(r: Router, db: DB) {
     const now = new Date();
     const todayIso = iso(now);
     const anon = anonymiseFor(ctx);
+    // Students see only their own subjects and timetable (personal tracker).
+    if (u.role === "student") {
+      return personalSnapshot(db, Number(u.id), target, {
+        generatedAt: now.toISOString(),
+        today: todayIso,
+        target,
+        demo: getMeta<boolean>(db, "autofill") === true,
+        authRequired: AUTH_REQUIRED,
+        role: u.role,
+      }, now);
+    }
     const shared = {
       meta: {
         generatedAt: now.toISOString(),
@@ -230,7 +234,7 @@ export function registerCore(r: Router, db: DB) {
         authRequired: AUTH_REQUIRED,
         role: u.role,
       },
-      config: buildConfig(db, u.role === "student" ? Number(u.id) : null),
+      config: buildConfig(db, null),
       students: b.students.map((st, p) => {
         const hide = anon && st.idx !== anon.anonymiseExcept;
         const a = b.attended[p].reduce((x, y) => x + y, 0);
@@ -251,29 +255,7 @@ export function registerCore(r: Router, db: DB) {
       facultySummary: facultySummary(b),
       classRows: Object.fromEntries(b.subjects.map((s) => [s.id, classRows(b, s.id, anon)])),
     };
-    if (u.role !== "student") return { ...shared, self: null };
-
-    const idx = Number(u.id);
-    const self = selfOf(db, b, idx);
-    const summary = selfSummary(b, self, target);
-    return {
-      ...shared,
-      self: {
-        idx,
-        marks: selfMarksMap(self),
-        summary,
-        total: selfTotal(summary, target),
-        weeklyTrend: selfWeeklyTrend(b, self, now),
-        patterns: Object.fromEntries([["ALL", selfPatterns(b, self)], ...b.subjects.map((s) => [s.id, selfPatterns(b, self, s.id)])]),
-        days: selfDays(b, self),
-        today: { date: todayIso, slots: scheduleFor(b, self, todayIso) },
-        nextTeachingDay: nextTeachingDay(b, self, now),
-        ...(() => {
-          const m = marksPayload(db, idx);
-          return { marksSummary: m.subjects, overallRank: m.overallRank, projectedSgpa: m.projectedSgpa, cgpa: m.cgpa };
-        })(),
-      },
-    };
+    return { ...shared, self: null };
   });
 
 }

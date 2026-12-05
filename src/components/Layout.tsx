@@ -17,6 +17,7 @@ import {
   X,
   type LucideIcon,
   ShieldCheck,
+  BookOpen,
   LogOut,
 } from "lucide-react";
 import { CURRENT_WEEK, DATA_NOTE, DATA_SOURCE, SELF_SUMMARY, SEMESTER, STUDENT, TODAY, getSession, signOut, useDataVersion } from "../data/source";
@@ -42,6 +43,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Student",
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/subjects", label: "My Subjects", icon: BookOpen },
       { to: "/hourwise", label: "Hour-wise", icon: CalendarClock },
       { to: "/planner", label: "75% Planner", icon: Calculator },
       { to: "/calculator", label: "My Calculator", icon: NotebookPen },
