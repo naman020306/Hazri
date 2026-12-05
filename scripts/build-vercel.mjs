@@ -4,6 +4,7 @@
  * https://vercel.com/docs/build-output-api/v3
  */
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { rolldown } from "rolldown";
 
 const out = ".vercel/output";
@@ -13,7 +14,13 @@ await rm(out, { recursive: true, force: true });
 await mkdir(fn, { recursive: true });
 await cp("dist", `${out}/static`, { recursive: true });
 
-const bundle = await rolldown({ input: "server/src/vercel.ts", platform: "node", external: [/^node:/] });
+const bundle = await rolldown({
+  input: "server/src/vercel.ts",
+  platform: "node",
+  external: [/^node:/],
+  // Small stand-ins keep the function light, so cold starts stay quick (see scripts/shims).
+  resolve: { alias: { undici: resolve("scripts/shims/undici.mjs"), "@vercel/oidc": resolve("scripts/shims/vercel-oidc.mjs") } },
+});
 await bundle.write({ file: `${fn}/index.mjs`, format: "esm", codeSplitting: false });
 await bundle.close();
 

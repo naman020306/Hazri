@@ -3,8 +3,8 @@
  *
  * The SQLite file lives in /tmp, which Vercel throws away. With a Blob store
  * connected (BLOB_READ_WRITE_TOKEN), the file is loaded from it on a cold
- * start, re-checked every few seconds, and saved right after every change (the
- * reply goes out first, so nobody waits on the upload).
+ * start, re-checked every few seconds (always before a change), and saved,
+ * compressed, before the reply to a change goes out.
  * Without one, each instance starts from a fresh seed (the old demo behaviour).
  */
 import "./vercel-env.ts";
@@ -19,12 +19,10 @@ import { authSecret, hashPassword } from "./auth.ts";
 import { randomBytes } from "node:crypto";
 import { persistent, pull, push, sinceCheck } from "./persist.ts";
 import { sendJson } from "./http.ts";
-import { waitUntil } from "@vercel/functions";
 
 const FILE = process.env.DB_PATH!;
 /** How stale a read may be when another instance saved meanwhile. */
-const RECHECK_MS = 15_000;
-const WRITE_RECHECK_MS = 5_000;
+const RECHECK_MS = 3_000;
 
 /** SQLite's count of rows changed on this connection: if it moved, the request wrote something. */
 const changes = (): number => Number((db!.prepare("SELECT total_changes() AS n").get() as { n: number }).n);
@@ -86,42 +84,51 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Saves after the reply has gone out; the next request on this instance waits for it. */
-let saving: Promise<void> = Promise.resolve();
-let checking = false;
-function saveInBackground() {
-  // Keep the change locally whatever happens; retry once if the upload fails.
-  saving = push(db!).catch((e) => {
-    console.error("save failed, retrying", e);
-    return push(db!).catch((e2) => console.error("save failed again", e2));
-  });
-  waitUntil(saving);
-}
-
 async function serve(req: IncomingMessage, res: ServerResponse) {
   if (!handle) await init();
-  await saving;
-  // Signing in only reads, so it never waits for the freshness check either.
-  const signIn = (req.url ?? "").startsWith("/api/auth/login") || (req.url ?? "").startsWith("/api/auth/google");
-  const writes = !signIn && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
-  if (persistent() && sinceCheck() > (writes ? WRITE_RECHECK_MS : RECHECK_MS)) {
-    if (writes) {
-      // Before a change, be sure we hold the latest copy (another instance may have saved).
-      const newer = await pull();
-      if (newer) open(newer);
-    } else if (!checking) {
-      // Reads never wait for the check: it runs after this reply.
-      checking = true;
-      waitUntil(serial(async () => {
-        const newer = await pull().catch(() => null);
-        if (newer) open(newer);
-      }).finally(() => (checking = false)));
+  if (!persistent()) return handle!(req, res);
+  const writes = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
+  // Vercel may run several copies of this function. A change always starts from the latest
+  // saved copy; reads use one at most a few seconds old. An unchanged check costs ~30 ms.
+  if (sinceCheck() > (writes ? 0 : RECHECK_MS)) {
+    const newer = await pull();
+    if (newer) open(newer);
+  }
+  if (!writes) return handle!(req, res);
+
+  // Hold the reply until the change is saved, so any copy that answers next already sees it.
+  let head: Parameters<ServerResponse["writeHead"]> | null = null;
+  let body: unknown;
+  const realHead = res.writeHead.bind(res);
+  const realEnd = res.end.bind(res);
+  res.writeHead = ((...x: Parameters<ServerResponse["writeHead"]>) => ((head = x), res)) as ServerResponse["writeHead"];
+  res.end = ((chunk?: unknown) => ((body = chunk), res)) as ServerResponse["end"];
+  const before = changes();
+  try {
+    await handle!(req, res);
+  } finally {
+    res.writeHead = realHead;
+    res.end = realEnd;
+  }
+  const h = head as Parameters<ServerResponse["writeHead"]> | null;
+  if (Number(h?.[0] ?? res.statusCode) < 400 && changes() !== before) {
+    try {
+      await push(db!);
+    } catch (e) {
+      console.error("save failed, retrying", e);
+      try {
+        await push(db!);
+      } catch (e2) {
+        console.error("save failed again", e2);
+        const saved = await pull(true).catch(() => null);
+        if (saved) open(saved); // drop the unsaved change so copies don't drift apart
+        sendJson(res, 503, { error: { code: "save_failed", message: "Couldn't save that. Please try again." } });
+        return;
+      }
     }
   }
-  if (!persistent() || (!writes && !signIn)) return handle!(req, res);
-  const before = changes();
-  await handle!(req, res);
-  if (res.statusCode < 400 && changes() !== before) saveInBackground();
+  if (h) realHead(...h);
+  realEnd(body as string);
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {

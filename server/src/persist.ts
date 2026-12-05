@@ -9,6 +9,7 @@
  * normalised before comparing. Active only when BLOB_READ_WRITE_TOKEN is set.
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { get, put } from "@vercel/blob";
 import type { DB } from "./db.ts";
 
@@ -32,7 +33,8 @@ export async function pull(force = false): Promise<Buffer | null> {
     console.log(`pull: unchanged in ${Date.now() - t}ms`);
     return null;
   }
-  const bytes = Buffer.from(await new Response(r.stream).arrayBuffer());
+  const raw = Buffer.from(await new Response(r.stream).arrayBuffer());
+  const bytes = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw; // older saves were not compressed
   etag = bare(r.blob.etag);
   console.log(`pull: ${bytes.length} bytes in ${Date.now() - t}ms`);
   return bytes;
@@ -44,9 +46,9 @@ export async function push(db: DB): Promise<void> {
   const copy = "/tmp/hazri-upload.sqlite";
   rmSync(copy, { force: true });
   db.exec(`VACUUM INTO '${copy}'`);
-  const body = readFileSync(copy);
+  const body = gzipSync(readFileSync(copy)); // ~290 KB -> ~25 KB
   try {
-    const r = await put(PATHNAME, body, { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/octet-stream" });
+    const r = await put(PATHNAME, body, { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/gzip" });
     etag = bare(r.etag);
     checkedAt = Date.now();
     console.log(`push: ${body.length} bytes in ${Date.now() - t}ms`);
