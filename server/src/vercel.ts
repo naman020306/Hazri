@@ -23,6 +23,10 @@ import { sendJson } from "./http.ts";
 const FILE = process.env.DB_PATH!;
 /** How stale a read may be when another instance saved meanwhile. */
 const RECHECK_MS = 10_000;
+const WRITE_RECHECK_MS = 2_000;
+
+/** SQLite's count of rows changed on this connection: if it moved, the request wrote something. */
+const changes = (): number => Number((db!.prepare("SELECT total_changes() AS n").get() as { n: number }).n);
 
 let db: DB | null = null;
 let handle: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | null = null;
@@ -84,7 +88,8 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
 async function serve(req: IncomingMessage, res: ServerResponse) {
   if (!handle) await init();
   const writes = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
-  if (persistent() && (writes || sinceCheck() > RECHECK_MS)) {
+  // Before a change, be sure we hold the latest copy (another instance may have saved).
+  if (persistent() && sinceCheck() > (writes ? WRITE_RECHECK_MS : RECHECK_MS)) {
     const newer = await pull();
     if (newer) open(newer);
   }
@@ -97,13 +102,15 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
   const realEnd = res.end.bind(res);
   res.writeHead = ((...a: Parameters<ServerResponse["writeHead"]>) => ((head = a), res)) as ServerResponse["writeHead"];
   res.end = ((chunk?: unknown) => ((body = chunk), res)) as ServerResponse["end"];
+  const before = changes();
   await handle!(req, res);
+  const changed = changes() !== before;
   res.writeHead = realHead;
   res.end = realEnd;
 
   const h = head as Parameters<ServerResponse["writeHead"]> | null;
   const status = Number(h?.[0] ?? res.statusCode);
-  if (status < 400) {
+  if (status < 400 && changed) {
     try {
       await push(db!);
     } catch (e) {
