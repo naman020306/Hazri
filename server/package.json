@@ -1,0 +1,22 @@
+{
+  "name": "hazri-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Backend API for Hazri smart attendance. Zero runtime dependencies: Node's built-in HTTP server and SQLite.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "start": "node src/index.ts",
+    "seed": "node scripts/seed.ts",
+    "smoke": "node scripts/smoke.ts",
+    "parity": "node scripts/parity.ts",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
