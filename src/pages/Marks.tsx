@@ -155,9 +155,9 @@ export function Marks() {
                 <YAxis domain={[0, 100]} tick={axisTick} axisLine={false} tickLine={false} unit="%" />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--surface-2)" }} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: "var(--muted)" }} />
-                <Bar dataKey="You" fill={current.subject.color} radius={[6, 6, 0, 0]} maxBarSize={22} animationDuration={700} />
-                <Bar dataKey="Class avg" fill="var(--muted)" fillOpacity={0.35} radius={[6, 6, 0, 0]} maxBarSize={22} animationDuration={700} animationBegin={80} />
-                <Bar dataKey="Highest" fill="var(--muted)" fillOpacity={0.7} radius={[6, 6, 0, 0]} maxBarSize={22} animationDuration={700} animationBegin={160} />
+                <Bar dataKey="You" fill={current.subject.color} radius={[6, 6, 0, 0]} maxBarSize={22} animationDuration={350} />
+                <Bar dataKey="Class avg" fill="var(--muted)" fillOpacity={0.35} radius={[6, 6, 0, 0]} maxBarSize={22} animationDuration={350} animationBegin={0} />
+                <Bar dataKey="Highest" fill="var(--muted)" fillOpacity={0.7} radius={[6, 6, 0, 0]} maxBarSize={22} animationDuration={350} animationBegin={0} />
               </BarChart>
             </ResponsiveContainer>
           </ChartFrame>
@@ -209,7 +209,7 @@ export function Marks() {
                 <XAxis dataKey="sem" tick={axisTick} axisLine={false} tickLine={false} />
                 <YAxis domain={[6, 10]} tick={axisTick} axisLine={false} tickLine={false} />
                 <Tooltip content={<ChartTooltip unit="" />} />
-                <Line dataKey="sgpa" name="SGPA" stroke="var(--primary)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--primary)" }} connectNulls={false} animationDuration={1200} />
+                <Line dataKey="sgpa" name="SGPA" stroke="var(--primary)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--primary)" }} connectNulls={false} animationDuration={350} />
                 <Line
                   dataKey="projected"
                   name="Predicted"
@@ -403,7 +403,7 @@ export function Marks() {
         initial={{ opacity: 0 }}
         whileInView={{ opacity: 1 }}
         viewport={{ once: true }}
-        transition={{ duration: 0.6, ease: EASE_OUT }}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
         className="mt-4 text-center text-xs text-muted"
       >
         Grades: O ≥ 91 · A+ ≥ 81 · A ≥ 71 · B+ ≥ 61 · B ≥ 56 · C ≥ 50 (out of 100 = internal 50 + end-sem 50)

@@ -234,8 +234,8 @@ export function FacultyAnalysis() {
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--surface-2)" }} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
                 <ReferenceLine y={TARGET} stroke="#f43f5e" strokeDasharray="5 4" />
-                <Bar dataKey="Attendance" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={900} />
-                <Bar dataKey="Internal marks" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={900} animationBegin={150} />
+                <Bar dataKey="Attendance" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={350} />
+                <Bar dataKey="Internal marks" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={28} animationDuration={350} animationBegin={0} />
               </BarChart>
             </ResponsiveContainer>
           </ChartFrame>
@@ -251,7 +251,7 @@ export function FacultyAnalysis() {
           initial="hidden"
           animate="show"
           exit={{ opacity: 0, y: -12, pointerEvents: "none", transition: { duration: 0.2 } }}
-          variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE_OUT, delayChildren: stagger(0.08, { startDelay: 0.1 }) } } }}
+          variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.14, ease: EASE_OUT, delayChildren: stagger(0.08, { startDelay: 0.1 }) } } }}
         >
           <div className="mt-8 mb-4 flex flex-wrap items-end justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -285,7 +285,7 @@ export function FacultyAnalysis() {
                       dot={false}
                       activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--surface)" }}
                       type="monotone"
-                      animationDuration={1400}
+                      animationDuration={350}
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -301,7 +301,7 @@ export function FacultyAnalysis() {
                     <YAxis domain={[0, 100]} tick={axisTick} axisLine={false} tickLine={false} unit="%" />
                     <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--surface-2)" }} />
                     <ReferenceLine y={TARGET} stroke="#f43f5e" strokeDasharray="5 4" />
-                    <Bar dataKey="percent" name="Turnout" fill={summary.faculty.color} radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={900} />
+                    <Bar dataKey="percent" name="Turnout" fill={summary.faculty.color} radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={350} />
                   </BarChart>
                 </ResponsiveContainer>
               </ChartFrame>
@@ -327,7 +327,7 @@ export function FacultyAnalysis() {
                     <ZAxis range={[46, 46]} />
                     <Tooltip content={<ScatterTip />} cursor={{ strokeDasharray: "3 3" }} />
                     <ReferenceLine x={TARGET} stroke="#f43f5e" strokeDasharray="5 4" />
-                    <Scatter name="Students" data={points} fill={subject.color} fillOpacity={hovered != null ? 0.18 : 0.55} animationDuration={900} />
+                    <Scatter name="Students" data={points} fill={subject.color} fillOpacity={hovered != null ? 0.18 : 0.55} animationDuration={350} />
                     <Scatter
                       name="You"
                       data={[{ x: +self.percent.toFixed(1), y: self.internal, name: `${self.name} (you)`, roll: self.roll }]}
@@ -381,7 +381,7 @@ export function FacultyAnalysis() {
                         key={s.idx}
                         initial={{ opacity: 0, x: -12 }}
                         animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.25 + Math.min(i, 12) * 0.04, duration: 0.35, ease: EASE_OUT }}
+                        transition={{ delay: 0.25 + Math.min(i, 12) * 0.04, duration: 0.14, ease: EASE_OUT }}
                         onMouseEnter={() => setHovered(s.idx)}
                         className={cx(
                           "flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors",

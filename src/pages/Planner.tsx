@@ -138,7 +138,7 @@ function Trajectory({ points, target }: { points: number[]; target: number }) {
         <motion.path
           initial={{ pathLength: 0, d: line }}
           animate={{ d: line, pathLength: 1 }}
-          transition={{ d: { type: "spring", stiffness: 200, damping: 26 }, pathLength: { duration: 1.1, ease: EASE_OUT } }}
+          transition={{ d: { type: "spring", stiffness: 200, damping: 26 }, pathLength: { duration: 0.3, ease: EASE_OUT } }}
           fill="none"
           stroke={below ? "#f43f5e" : "var(--primary)"}
           strokeWidth={2.5}
@@ -225,7 +225,7 @@ function ClassPlanner({ choice, target, attended, held }: { choice: Choice; targ
             key={day.date}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: Math.min(di, 12) * 0.035, duration: 0.4, ease: EASE_OUT }}
+            transition={{ delay: Math.min(di, 12) * 0.035, duration: 0.16, ease: EASE_OUT }}
             className="flex flex-col gap-2 sm:flex-row sm:items-start"
           >
             <p className="w-24 shrink-0 pt-1.5 text-xs font-bold text-muted">
@@ -386,7 +386,7 @@ export function Planner() {
         </div>
       </PageHeader>
 
-      <motion.div className="mb-5" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.5, ease: EASE_OUT }}>
+      <motion.div className="mb-5" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.07, duration: 0.2, ease: EASE_OUT }}>
         <Segmented<Choice>
           value={choice}
           onChange={select}
@@ -471,7 +471,7 @@ export function Planner() {
                   initial={{ opacity: 0, x: 0 }}
                   animate={{ opacity: 1, x: [0, -8, 8, -5, 5, 0] }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.45 }}
+                  transition={{ duration: 0.18 }}
                   className="col-span-2 flex gap-3 rounded-xl bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-300"
                 >
                   <TriangleExclamationPoint size={18} className="mt-0.5 shrink-0" />

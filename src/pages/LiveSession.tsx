@@ -496,7 +496,7 @@ export function LiveSession() {
                   key={x.h}
                   initial={{ opacity: 0, x: 12 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.3 + i * 0.08, duration: 0.4, ease: EASE_OUT }}
+                  transition={{ delay: 0.3 + i * 0.08, duration: 0.16, ease: EASE_OUT }}
                   className="flex gap-3"
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
@@ -554,7 +554,7 @@ export function LiveSession() {
             </div>
           </Card>
         </RevealGroup>
-        <motion.div className="mt-5 flex flex-wrap gap-3" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}>
+        <motion.div className="mt-5 flex flex-wrap gap-3" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
           <motion.button
             type="button"
             whileHover={{ y: -2 }}
@@ -626,7 +626,7 @@ export function LiveSession() {
                 initial={{ opacity: 0, rotateY: -70, scale: 0.92, filter: "blur(4px)" }}
                 animate={{ opacity: 1, rotateY: 0, scale: 1, filter: "blur(0px)" }}
                 exit={{ opacity: 0, rotateY: 70, scale: 0.92, filter: "blur(4px)" }}
-                transition={{ duration: 0.5, ease: EASE_OUT }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
                 className="w-full"
               >
                 <QRCodeSVG value={qrValue} size={248} level="M" fgColor="#0f1424" bgColor="#ffffff" style={{ width: "100%", height: "auto", display: "block" }} />
@@ -683,7 +683,7 @@ export function LiveSession() {
                 key={x.l}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 + i * 0.07, duration: 0.4, ease: EASE_OUT }}
+                transition={{ delay: 0.1 + i * 0.07, duration: 0.16, ease: EASE_OUT }}
                 className="rounded-2xl border border-line bg-surface p-4 shadow-card"
               >
                 <p className="text-xs font-medium text-muted">{x.l}</p>
@@ -697,7 +697,7 @@ export function LiveSession() {
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3, duration: 0.4, ease: EASE_OUT }}
+            transition={{ delay: 0.06, duration: 0.16, ease: EASE_OUT }}
             className="rounded-2xl border border-line bg-surface p-4 shadow-card"
           >
             <div className="flex items-center justify-between text-sm">
@@ -718,7 +718,7 @@ export function LiveSession() {
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.38, duration: 0.4, ease: EASE_OUT }}
+            transition={{ delay: 0.08, duration: 0.16, ease: EASE_OUT }}
             className="flex flex-col rounded-2xl border border-line bg-surface shadow-card"
           >
             <CardHeader icon={Radio} title="Live feed" subtitle="Newest first" />
@@ -755,7 +755,7 @@ export function LiveSession() {
                         </p>
                       </div>
                       <span className="hidden text-[11px] text-muted tabular sm:block">{e.at.toLocaleTimeString("en-IN")}</span>
-                      <motion.span initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ delay: 0.12, type: "spring", stiffness: 500, damping: 18 }}>
+                      <motion.span initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ delay: 0.02, type: "spring", stiffness: 500, damping: 18 }}>
                         {e.ok ? <CircleCheck size={18} className="shrink-0 text-emerald-500" /> : <CircleX size={18} className="shrink-0 text-rose-500" />}
                       </motion.span>
                     </motion.li>

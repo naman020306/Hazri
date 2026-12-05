@@ -77,7 +77,7 @@ function Logo() {
             d="M5 12.5l4.5 4.5L19 7.5"
             initial={{ pathLength: 0 }}
             animate={{ pathLength: 1 }}
-            transition={{ duration: 0.9, delay: 0.25, ease: EASE_OUT }}
+            transition={{ duration: 0.3, delay: 0.05, ease: EASE_OUT }}
           />
         </svg>
       </motion.span>
@@ -123,7 +123,7 @@ function SidebarContent({ group, onNavigate }: { group: string; onNavigate?: () 
                     key={item.to}
                     initial={{ opacity: 0, x: -12 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.08 + (gi * 5 + i) * 0.04, duration: 0.45, ease: EASE_OUT }}
+                    transition={{ delay: 0.08 + (gi * 5 + i) * 0.04, duration: 0.18, ease: EASE_OUT }}
                   >
                     <NavLink
                       to={item.to}
@@ -176,7 +176,7 @@ function SidebarContent({ group, onNavigate }: { group: string; onNavigate?: () 
                 className="aurora h-full rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500"
                 initial={{ width: "0%" }}
                 animate={{ width: `${(elapsed / totalDays) * 100}%` }}
-                transition={{ duration: 1.4, delay: 0.5, ease: EASE_OUT }}
+                transition={{ duration: 0.3, delay: 0.1, ease: EASE_OUT }}
               />
             </div>
             <p className="mt-2 text-[11.5px] text-muted">Classes end in {left} days</p>
@@ -222,6 +222,7 @@ export function Layout() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  useEffect(() => window.scrollTo({ top: 0 }), [location.pathname]);
   // Header + sidebar re-render after refreshData(); pages read fresh data on their next visit.
   useDataVersion();
   const { scrollYProgress } = useScroll();
@@ -340,7 +341,7 @@ export function Layout() {
               <motion.button
                 type="button"
                 whileHover={{ rotate: [0, -16, 13, -9, 5, 0] }}
-                transition={{ duration: 0.6 }}
+                transition={{ duration: 0.24 }}
                 onClick={() =>
                   toast(
                     SHORT_SUBJECTS.length
@@ -366,17 +367,10 @@ export function Layout() {
           />
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo({ top: 0 })}>
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8, transition: { duration: 0.16, ease: "easeIn" } }}
-              transition={{ duration: 0.35, ease: EASE_OUT }}
-            >
-              <FrozenOutlet />
-            </motion.div>
-          </AnimatePresence>
+          {/* New page shows at once (no wait for the old one to fade out). */}
+          <motion.div key={location.pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
+            <FrozenOutlet />
+          </motion.div>
         </main>
       </div>
     </div>

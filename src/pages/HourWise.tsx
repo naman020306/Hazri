@@ -136,7 +136,7 @@ function WeekGrid({
                 <motion.span
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.04, duration: 0.35 }}
+                  transition={{ delay: i * 0.04, duration: 0.14 }}
                   className={cx("relative inline-flex flex-col items-center rounded-xl px-3 py-1.5", d.key === todayKey && "text-white")}
                 >
                   {d.key === todayKey && <span className="absolute inset-0 rounded-xl bg-primary shadow-md shadow-indigo-500/30" />}
@@ -275,7 +275,7 @@ function SessionDetail({ session, onClose }: { session: Session; onClose: () => 
                   className="h-full rounded-full bg-primary"
                   initial={{ width: 0 }}
                   animate={{ width: `${(session.present / CLASS_SIZE) * 100}%` }}
-                  transition={{ delay: 0.25, duration: 0.9, ease: EASE_OUT }}
+                  transition={{ delay: 0.05, duration: 0.3, ease: EASE_OUT }}
                 />
               </div>
             </div>
@@ -290,7 +290,7 @@ function SessionDetail({ session, onClose }: { session: Session; onClose: () => 
             <p className="text-xs text-muted">Effect on your {subj.short} attendance</p>
             <div className="mt-2 flex items-center gap-3">
               <span className="text-lg font-bold text-muted tabular">{impact.before != null ? fmtPct(impact.before) : "—"}</span>
-              <motion.span initial={{ x: -6, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.3 }} className="text-muted">
+              <motion.span initial={{ x: -6, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.06 }} className="text-muted">
                 →
               </motion.span>
               <span className="text-lg font-extrabold text-ink">
@@ -300,7 +300,7 @@ function SessionDetail({ session, onClose }: { session: Session; onClose: () => 
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
-                  transition={{ delay: 0.5, type: "spring", stiffness: 500, damping: 18 }}
+                  transition={{ delay: 0.1, type: "spring", stiffness: 500, damping: 18 }}
                   className={cx(
                     "ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold tabular",
                     delta >= 0 ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-rose-500/10 text-rose-600 dark:text-rose-400",
@@ -508,7 +508,7 @@ export function HourWise() {
     <div>
       <PageHeader title="Hour-wise attendance" description="Every class, every hour. Tap any class for details — or drag the grid (← →) to move between weeks." />
 
-      <motion.div className="mb-5" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.5, ease: EASE_OUT }}>
+      <motion.div className="mb-5" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06, duration: 0.2, ease: EASE_OUT }}>
         <Segmented<Filter>
           value={filter}
           onChange={setFilter}
@@ -575,7 +575,7 @@ export function HourWise() {
                 initial="enter"
                 animate="center"
                 exit="exit"
-                transition={{ duration: 0.38, ease: EASE_OUT }}
+                transition={{ duration: 0.15, ease: EASE_OUT }}
                 drag={canDrag ? "x" : false}
                 dragConstraints={{ left: 0, right: 0 }}
                 dragElastic={0.2}
@@ -642,7 +642,7 @@ export function HourWise() {
                     key={s.id}
                     layout
                     initial={{ opacity: 0, x: -14 }}
-                    animate={{ opacity: 1, x: 0, transition: { delay: i * 0.04, duration: 0.35, ease: EASE_OUT } }}
+                    animate={{ opacity: 1, x: 0, transition: { delay: i * 0.04, duration: 0.14, ease: EASE_OUT } }}
                     exit={{ opacity: 0, x: 14, transition: { duration: 0.15 } }}
                   >
                     <motion.button
@@ -679,7 +679,7 @@ export function HourWise() {
                 <YAxis domain={[0, 100]} tick={axisTick} axisLine={false} tickLine={false} unit="%" />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--surface-2)" }} />
                 <ReferenceLine y={75} stroke="#f43f5e" strokeDasharray="5 4" />
-                <Bar dataKey="percent" name="Attendance" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={900}>
+                <Bar dataKey="percent" name="Attendance" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={350}>
                   {withData.map((p) => (
                     <Cell key={p.key} fill={p === worstHour ? "#f43f5e" : "var(--primary)"} />
                   ))}
@@ -698,7 +698,7 @@ export function HourWise() {
                 <YAxis domain={[0, 100]} tick={axisTick} axisLine={false} tickLine={false} unit="%" />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--surface-2)" }} />
                 <ReferenceLine y={75} stroke="#f43f5e" strokeDasharray="5 4" />
-                <Bar dataKey="percent" name="Attendance" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={900} animationBegin={150}>
+                <Bar dataKey="percent" name="Attendance" radius={[8, 8, 0, 0]} maxBarSize={44} animationDuration={350} animationBegin={0}>
                   {daysWithData.map((d) => (
                     <Cell key={d.key} fill={d === worstDay ? "#f59e0b" : "var(--primary)"} />
                   ))}

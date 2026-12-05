@@ -54,7 +54,7 @@ function ResultMark({ ok }: { ok: boolean }) {
           className="absolute size-24 rounded-full border-2 border-white/70"
           initial={{ scale: 0.8, opacity: 0.8 }}
           animate={{ scale: 2.2, opacity: 0 }}
-          transition={{ duration: 1.2, delay: 0.2 + i * 0.35, ease: "easeOut" }}
+          transition={{ duration: 0.3, delay: 0.2 + i * 0.35, ease: "easeOut" }}
         />
       ))}
       <motion.svg viewBox="0 0 52 52" className="size-24" initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 15 }}>
@@ -67,7 +67,7 @@ function ResultMark({ ok }: { ok: boolean }) {
           strokeWidth="3"
           initial={{ pathLength: 0 }}
           animate={{ pathLength: 1 }}
-          transition={{ duration: 0.45, ease: EASE_OUT }}
+          transition={{ duration: 0.18, ease: EASE_OUT }}
         />
         {ok ? (
           <motion.path
@@ -79,12 +79,12 @@ function ResultMark({ ok }: { ok: boolean }) {
             strokeLinejoin="round"
             initial={{ pathLength: 0 }}
             animate={{ pathLength: 1 }}
-            transition={{ delay: 0.35, duration: 0.4, ease: EASE_OUT }}
+            transition={{ delay: 0.07, duration: 0.16, ease: EASE_OUT }}
           />
         ) : (
           <>
-            <motion.path d="M18 18l16 16" stroke="white" strokeWidth="4" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.35, duration: 0.25 }} />
-            <motion.path d="M34 18L18 34" stroke="white" strokeWidth="4" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.55, duration: 0.25 }} />
+            <motion.path d="M18 18l16 16" stroke="white" strokeWidth="4" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.07, duration: 0.25 }} />
+            <motion.path d="M34 18L18 34" stroke="white" strokeWidth="4" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.1, duration: 0.25 }} />
           </>
         )}
       </motion.svg>
@@ -183,7 +183,7 @@ export function ScanAttendance() {
       } else {
         setResult({ ok: false, at, receipt: "" });
         toast(res.reason ?? "Scan rejected");
-        if (screen.current) animateScreen(screen.current, { x: [0, -14, 14, -10, 10, -5, 5, 0] }, { duration: 0.55 });
+        if (screen.current) animateScreen(screen.current, { x: [0, -14, 14, -10, 10, -5, 5, 0] }, { duration: 0.22 });
       }
     });
   };
@@ -216,7 +216,7 @@ export function ScanAttendance() {
           failed = true;
           setPhase("done");
           setResult({ ok: false, at: new Date().toLocaleTimeString("en-IN"), receipt: "" });
-          if (screen.current) animateScreen(screen.current, { x: [0, -14, 14, -10, 10, -5, 5, 0] }, { duration: 0.55 });
+          if (screen.current) animateScreen(screen.current, { x: [0, -14, 14, -10, 10, -5, 5, 0] }, { duration: 0.22 });
         }
       });
     });
@@ -280,7 +280,7 @@ export function ScanAttendance() {
                       initial={{ opacity: 0, scale: 1.25, filter: "blur(10px)" }}
                       animate={{ opacity: 0.92, scale: 1, filter: "blur(0px)" }}
                       exit={{ opacity: 0, scale: 0.9 }}
-                      transition={{ duration: 0.9, ease: EASE_OUT }}
+                      transition={{ duration: 0.3, ease: EASE_OUT }}
                       className="absolute inset-[18%] grid place-items-center rounded-xl bg-white p-2"
                     >
                       <QrCode className="size-full text-black" strokeWidth={1.2} />
@@ -311,10 +311,10 @@ export function ScanAttendance() {
                     >
                       <div className="text-center text-white">
                         <ResultMark ok={result.ok} />
-                        <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="mt-3 text-lg font-extrabold">
+                        <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-3 text-lg font-extrabold">
                           {result.ok ? "Marked present" : "Rejected"}
                         </motion.p>
-                        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 0.9 }} transition={{ delay: 0.65 }} className="text-xs">
+                        <motion.p initial={{ opacity: 0 }} animate={{ opacity: 0.9 }} transition={{ delay: 0.1 }} className="text-xs">
                           {result.at}
                         </motion.p>
                       </div>
@@ -439,7 +439,7 @@ export function ScanAttendance() {
                     key={step.key}
                     layout
                     animate={st === "fail" ? { x: [0, -6, 6, -3, 3, 0] } : { x: 0 }}
-                    transition={{ duration: 0.4 }}
+                    transition={{ duration: 0.16 }}
                     className={cx(
                       "flex items-center gap-3 rounded-xl border p-3.5 transition-colors duration-300",
                       st === "ok" && "border-emerald-500/30 bg-emerald-500/5",
