@@ -84,7 +84,7 @@ check((await call("PUT", "/api/me/timetable", { slots: [1, 2, 3, 4, 5].map((d) =
 const mine1 = (await call("GET", "/api/snapshot")).data;
 const osRow = mine1.self.summary.find((r: any) => r.subject.id === "OS");
 check(mine1.config.subjects.length === 2 && osRow.held === 20 && osRow.attended === 15 && osRow.remaining > 0, `own snapshot uses only own subjects (OS ${osRow.attended}/${osRow.held}, ${osRow.remaining} to go)`);
-const pastMon = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return d.toISOString().slice(0, 10); })();
+const pastMon = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })(); // local date, not UTC
 const dayR = await call("GET", "/api/me/day?date=" + pastMon);
 check(dayR.data.hours.length === 2, "day view shows the timetable hours");
 check((await call("PUT", "/api/me/attendance", { date: pastMon, period: 1, mark: "P" })).status === 200, "mark present");

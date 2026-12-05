@@ -4,6 +4,7 @@ import { refreshData } from "../data/source";
 import { mine, myScores, type MyDay, type MySubject } from "../data/api";
 import { addDays, fmtTime, iso } from "../lib/dates";
 import { useToast } from "../lib/toast";
+import { existingFor, readTimetablePhoto, shortName, type TimetableRead } from "../lib/timetableOcr";
 import { RevealGroup } from "../components/motion";
 import { Card, CardHeader, PageHeader, SubjectChip, cx } from "../components/ui";
 
@@ -109,9 +110,11 @@ export function MySubjects() {
         description="Add your subjects and weekly timetable, then mark each hour. Your dashboard, 75% planner and hour-wise view use only these."
       />
       <RevealGroup className="space-y-5">
+        {/* New students: the photo can fill in subjects and timetable in one go. */}
+        {slots.length === 0 && <PhotoCard subjects={subjects} periods={periods} busy={busy} act={act} />}
         <SubjectsCard subjects={subjects} busy={busy} act={act} />
         {subjects.length > 0 && <TimetableCard subjects={subjects} periods={periods} slots={slots} busy={busy} act={act} />}
-        {subjects.length > 0 && <PhotoCard subjects={subjects} periods={periods} busy={busy} act={act} />}
+        {slots.length > 0 && <PhotoCard subjects={subjects} periods={periods} busy={busy} act={act} />}
         {slots.length > 0 && <MarkCard />}
         {subjects.length > 0 && <ScoresCard subjects={subjects} />}
       </RevealGroup>
@@ -138,6 +141,22 @@ function SubjectsCard({ subjects, busy, act }: { subjects: MySubject[]; busy: bo
                   {[s.code, s.type, s.facultyName, s.baseHeld ? `${s.baseAttended}/${s.baseHeld} before tracking` : ""].filter(Boolean).join(" · ")}
                 </p>
               </div>
+              <button
+                type="button"
+                className={cx(ghostBtn, "px-2.5 py-1.5 text-[12.5px]")}
+                disabled={busy}
+                title={`Rename ${s.short}`}
+                onClick={() => {
+                  // Names read from a photo can come out slightly wrong: fix them here.
+                  const name = window.prompt("Subject name", s.name)?.trim();
+                  if (!name || name === s.name) return;
+                  const short = window.prompt("Short name (shown in the timetable)", s.short)?.trim() || s.short;
+                  const facultyName = window.prompt("Faculty", s.facultyName)?.trim() ?? s.facultyName;
+                  void act(() => mine.editSubject(s.id, { name, short, facultyName }), `Saved ${short}`);
+                }}
+              >
+                Rename
+              </button>
               <button
                 type="button"
                 className={cx(btn, "border border-rose-500/30 bg-rose-500/5 px-2.5 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400")}
@@ -263,74 +282,201 @@ function TimetableCard({ subjects, periods, slots, busy, act }: { subjects: MySu
   );
 }
 
-function PhotoCard({ subjects, periods, busy, act }: { subjects: MySubject[]; periods: Period[]; busy: boolean; act: Act }) {
-  const [progress, setProgress] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Slot[] | null>(null);
-  const [rawText, setRawText] = useState("");
+/** A code read from a photo is kept only if it looks like a real course code (21CSC301T, 21HCSE024). */
+const validCode = (c: string) => (/^[0-9]{2}[A-Z]{3,4}[0-9]{3}[A-Z]?$/.test(c) ? c : "");
 
-  const read = async (file: File) => {
+function PhotoCard({ subjects, periods, busy, act }: { subjects: MySubject[]; periods: Period[]; busy: boolean; act: Act }) {
+  const [progress, setProgress] = useState<{ msg: string; done?: number } | null>(null);
+  const [read, setRead] = useState<TimetableRead | null>(null);
+  // Fallback for photos without ruled lines: the old line-by-line reader.
+  const [draft, setDraft] = useState<Slot[] | null>(null);
+  const [failed, setFailed] = useState("");
+  /** group id → "cat:<key>" | "sub:<id>" | "skip" */
+  const [choice, setChoice] = useState<Record<string, string>>({});
+
+  const catByKey = useMemo(() => new Map((read?.catalog ?? []).map((c) => [c.key, c])), [read]);
+  const subById = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
+
+  const start = async (file: File) => {
+    setRead(null);
     setDraft(null);
-    setProgress("Loading the text reader…");
+    setFailed("");
     try {
-      const { createWorker } = await import("tesseract.js");
-      const worker = await createWorker("eng", 1, {
-        logger: (m: { status: string; progress: number }) =>
-          setProgress(`${m.status.replace(/^\w/, (c) => c.toUpperCase())} ${Math.round((m.progress ?? 0) * 100)}%`),
-      });
-      const { data } = await worker.recognize(file);
-      await worker.terminate();
-      setRawText(data.text);
-      const found = parseTimetable(data.text, subjects, periods.length);
-      setDraft(found);
-      setProgress(null);
+      const r = await readTimetablePhoto(file, (msg, done) => setProgress({ msg, done }));
+      if (r && r.cells.length) {
+        // Pre-fill each subject with the best guess; a subject already added wins.
+        const pre: Record<string, string> = {};
+        for (const g of r.groups) {
+          const e = g.options.map((k) => r.catalog.find((c) => c.key === k)).find(Boolean);
+          const mine = e && existingFor(e, subjects);
+          // An elective is the student's own pick: only pre-fill one they've already added.
+          pre[g.id] = mine ? `sub:${mine.id}` : e && g.id !== "elective" ? `cat:${e.key}` : "skip";
+        }
+        setChoice(pre);
+        setRead(r);
+      } else {
+        // No grid found: read it as plain lines ("Mon CN OS …").
+        setProgress({ msg: "Reading the text…" });
+        const { createWorker } = await import("tesseract.js");
+        const worker = await createWorker("eng");
+        const { data } = await worker.recognize(file);
+        await worker.terminate();
+        const found = parseTimetable(data.text, subjects, periods.length);
+        if (found.length) setDraft(found);
+        else setFailed("Couldn't find a timetable in that photo. Try a straight, well-lit photo or a screenshot of the whole table, or fill the grid above by hand.");
+      }
     } catch (e) {
-      setProgress(null);
-      setRawText("");
-      setDraft([]);
       console.error(e);
+      setFailed("Couldn't read that photo. Try another one, or fill the grid above by hand.");
+    } finally {
+      setProgress(null);
     }
   };
 
-  const days = useMemo(() => [...new Set((draft ?? []).map((s) => s.weekday))].sort(), [draft]);
-  const byId = new Map(subjects.map((s) => [s.id, s]));
+  const nameOf = (v: string | undefined) => {
+    if (!v || v === "skip") return null;
+    if (v.startsWith("sub:")) {
+      const s = subById.get(v.slice(4));
+      return s ? { short: s.short, color: s.color, name: s.name } : null;
+    }
+    const c = catByKey.get(v.slice(4));
+    return c ? { short: shortName(c.name), color: "#6366f1", name: c.name } : null;
+  };
+
+  const save = async () => {
+    if (!read) return;
+    await act(async () => {
+      // Add the subjects the timetable needs that aren't added yet.
+      const idFor = new Map<string, string>();
+      for (const v of new Set(Object.values(choice))) {
+        if (v.startsWith("sub:")) idFor.set(v, v.slice(4));
+        else if (v.startsWith("cat:")) {
+          const c = catByKey.get(v.slice(4));
+          if (!c) continue;
+          const r = await mine.addSubject({ name: c.name, short: shortName(c.name), code: validCode(c.code), facultyName: c.faculty, type: c.lab ? "lab" : "theory" });
+          idFor.set(v, r.subject.id);
+        }
+      }
+      const slots = read.cells
+        .filter((c) => c.period <= periods.length)
+        .map((c) => ({ weekday: c.weekday, period: c.period, subjectId: idFor.get(choice[c.group] ?? "") ?? null }))
+        .filter((s) => s.subjectId);
+      await mine.setTimetable(slots, true);
+    }, "Timetable saved from photo");
+    setRead(null);
+  };
+
+  const options = (read?.catalog ?? []).map((c) => ({ v: `cat:${c.key}`, label: `${c.name}${validCode(c.code) ? ` (${c.code})` : ""}` }));
+  const days = read ? [...new Set(read.cells.map((c) => c.weekday))].sort() : [];
+  const used = new Set(read?.cells.map((c) => c.period));
+  const shownPeriods = periods.filter((p) => used.has(p.no));
+
   return (
     <Card>
       <CardHeader
         icon={Camera}
         title="Read timetable from a photo"
-        subtitle="Take a clear, straight photo or screenshot. Each row should start with the day (Mon, Tue… or Day 1, Day 2…). Add your subjects first so they can be recognised."
+        subtitle="Upload a straight photo or screenshot of your college timetable (with its subject list, if it has one). Your subjects and hours are filled in for you to check before saving."
       />
       <div className="space-y-4 p-5">
-        <label className={cx(ghostBtn, "cursor-pointer")}>
-          <Camera size={15} /> Choose photo
-          <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && void read(e.target.files[0])} disabled={busy || !!progress} />
+        <label className={cx(primaryBtn, "cursor-pointer")}>
+          <Camera size={15} /> {read || draft ? "Choose another photo" : "Choose photo"}
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && void start(e.target.files[0])} disabled={busy || !!progress} />
         </label>
         {progress && (
-          <p className="inline-flex items-center gap-2 text-sm text-muted">
-            <LoaderCircle size={15} className="animate-spin" /> {progress}
-          </p>
+          <div className="space-y-1.5">
+            <p className="inline-flex items-center gap-2 text-sm text-muted">
+              <LoaderCircle size={15} className="animate-spin" /> {progress.msg}
+            </p>
+            {progress.done !== undefined && (
+              <div className="h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(progress.done * 100)}%` }} />
+              </div>
+            )}
+          </div>
         )}
-        {draft && draft.length === 0 && (
-          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-700 dark:text-amber-300">
-            Couldn't match any subjects in that photo. Check the short names/codes of your subjects match what's printed, or fill the grid above by hand.
-            {rawText && <span className="mt-1 block text-[12px] opacity-80">Text read: {rawText.slice(0, 200)}…</span>}
-          </p>
-        )}
-        {draft && draft.length > 0 && (
-          <div className="space-y-3">
-            <p className="text-sm font-semibold text-ink">Found {draft.length} hours. Check them, then save (this replaces your current timetable):</p>
+        {failed && <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[13px] text-amber-700 dark:text-amber-300">{failed}</p>}
+
+        {read && (
+          <div className="space-y-4">
+            <div>
+              <p className="text-sm font-semibold text-ink">
+                Found {read.cells.length} class hours and {read.groups.length} subjects. Check each subject (photos are sometimes misread), then save.
+              </p>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-[12px] text-muted">
+                      <th className="py-1 pr-3 font-semibold">In the photo</th>
+                      <th className="py-1 pr-3 font-semibold">Hours/week</th>
+                      <th className="py-1 font-semibold">Subject</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {read.groups.map((g) => (
+                      <tr key={g.id} className="border-t border-line">
+                        <td className="py-2 pr-3 font-mono text-[12.5px] text-ink">
+                          {g.label}
+                          {g.id === "elective" && <span className="block font-sans text-[11.5px] text-muted">Pick the elective you take</span>}
+                        </td>
+                        <td className="py-2 pr-3 text-muted">{g.hours}</td>
+                        <td className="py-2">
+                          <select
+                            className={cx(input, "min-w-[220px]")}
+                            aria-label={`Subject for ${g.label}`}
+                            value={choice[g.id] ?? "skip"}
+                            onChange={(e) => setChoice({ ...choice, [g.id]: e.target.value })}
+                          >
+                            <option value="skip">— Skip (not my class) —</option>
+                            {subjects.length > 0 && (
+                              <optgroup label="Already added">
+                                {subjects.map((s) => (
+                                  <option key={s.id} value={`sub:${s.id}`}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {options.length > 0 && (
+                              <optgroup label="From the photo (will be added)">
+                                {options.map((o) => (
+                                  <option key={o.v} value={o.v}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="text-sm">
+                <thead>
+                  <tr>
+                    <th />
+                    {shownPeriods.map((p) => (
+                      <th key={p.no} className="px-1 pb-1 text-[11px] font-semibold text-muted">
+                        H{p.no}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
                 <tbody>
                   {days.map((d) => (
                     <tr key={d}>
-                      <td className="pr-3 py-1 font-bold text-ink">{DAYS[d]}</td>
-                      {periods.map((p) => {
-                        const s = draft.find((x) => x.weekday === d && x.period === p.no);
-                        const sub = s ? byId.get(s.subject) : undefined;
+                      <td className="py-1 pr-3 font-bold text-ink">{DAYS[d]}</td>
+                      {shownPeriods.map((p) => {
+                        const c = read.cells.find((x) => x.weekday === d && x.period === p.no);
+                        const n = nameOf(c ? choice[c.group] : undefined);
                         return (
-                          <td key={p.no} className="px-1 py-1">
-                            {sub ? <SubjectChip name={sub.short} color={sub.color} /> : <span className="text-muted">—</span>}
+                          <td key={p.no} className="px-1 py-1" title={c ? `${c.raw}${n ? ` → ${n.name}` : ""}` : ""}>
+                            {n ? <SubjectChip name={n.short} color={n.color} /> : <span className="text-muted">—</span>}
                           </td>
                         );
                       })}
@@ -339,6 +485,22 @@ function PhotoCard({ subjects, periods, busy, act }: { subjects: MySubject[]; pe
                 </tbody>
               </table>
             </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={primaryBtn} disabled={busy} onClick={() => void save()}>
+                <Wand2 size={15} /> Save subjects and timetable
+              </button>
+              <button type="button" className={ghostBtn} onClick={() => setRead(null)}>
+                Discard
+              </button>
+            </div>
+            <p className="text-[12px] text-muted">Saving replaces your current timetable. You can still change any hour in the grid above afterwards.</p>
+          </div>
+        )}
+
+        {draft && (
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-ink">Found {draft.length} hours. Check them, then save (this replaces your current timetable):</p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
