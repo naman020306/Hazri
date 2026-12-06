@@ -13,17 +13,26 @@ import { Card, CardHeader, PageHeader, cx } from "../components/ui";
  * Saved on this device only.
  */
 
-/** SRM's 10-point scale (same as Marks & Grades). */
-export const GRADE_POINTS: { grade: string; point: number; range: string }[] = [
-  { grade: "O", point: 10, range: "91–100" },
-  { grade: "A+", point: 9, range: "81–90" },
-  { grade: "A", point: 8, range: "71–80" },
-  { grade: "B+", point: 7, range: "61–70" },
-  { grade: "B", point: 6, range: "56–60" },
-  { grade: "C", point: 5, range: "50–55" },
-  { grade: "F", point: 0, range: "below 50" },
+/**
+ * SRM's grade table, as on the student portal (Grade Details): 10-point scale for
+ * passing grades; fail grades (F, Ab, I, W) count with 0 points; "*" (withheld)
+ * has no result yet, so it is left out of the GPA until it is declared.
+ */
+export const GRADE_POINTS: { grade: string; point: number; min: number; max: number; result: "Pass" | "Fail" | "Incomplete" | "Withheld"; counts: boolean; label: string }[] = [
+  { grade: "O", point: 10, min: 91, max: 100, result: "Pass", counts: true, label: "Outstanding" },
+  { grade: "A+", point: 9, min: 81, max: 90, result: "Pass", counts: true, label: "Excellent" },
+  { grade: "A", point: 8, min: 71, max: 80, result: "Pass", counts: true, label: "Very good" },
+  { grade: "B+", point: 7, min: 61, max: 70, result: "Pass", counts: true, label: "Good" },
+  { grade: "B", point: 6, min: 56, max: 60, result: "Pass", counts: true, label: "Above average" },
+  { grade: "C", point: 5, min: 50, max: 55, result: "Pass", counts: true, label: "Average" },
+  { grade: "F", point: 0, min: 0, max: 49, result: "Fail", counts: true, label: "Fail" },
+  { grade: "Ab", point: 0, min: 0, max: 100, result: "Incomplete", counts: true, label: "Absent" },
+  { grade: "I", point: 0, min: 0, max: 100, result: "Fail", counts: true, label: "Incomplete" },
+  { grade: "W", point: 0, min: 0, max: 100, result: "Fail", counts: true, label: "Withdrawn" },
+  { grade: "*", point: 0, min: 0, max: 100, result: "Withheld", counts: false, label: "Result withheld" },
 ];
-const POINT = new Map(GRADE_POINTS.map((g) => [g.grade, g.point]));
+const BY_GRADE = new Map(GRADE_POINTS.map((g) => [g.grade, g]));
+
 
 interface Row {
   id: string;
@@ -60,9 +69,10 @@ export function sgpaOf(rows: { credits: number; grade: string }[]): { sgpa: numb
   let points = 0;
   for (const r of rows) {
     const c = Number(r.credits);
-    if (!(c > 0)) continue;
+    const g = BY_GRADE.get(r.grade);
+    if (!(c > 0) || !g?.counts) continue; // withheld results wait until declared
     credits += c;
-    points += c * (POINT.get(r.grade) ?? 0);
+    points += c * g.point;
   }
   return { sgpa: credits ? points / credits : NaN, credits, points };
 }
@@ -140,7 +150,7 @@ export function Gpa() {
                   <select className={input} value={r.grade} aria-label={`Subject ${i + 1} grade`} onChange={(e) => setRow(r.id, { grade: e.target.value })}>
                     {GRADE_POINTS.map((g) => (
                       <option key={g.grade} value={g.grade}>
-                        {g.grade} ({g.point})
+                        {g.counts ? `${g.grade} (${g.point})` : `${g.grade} withheld`}
                       </option>
                     ))}
                   </select>
@@ -222,15 +232,35 @@ export function Gpa() {
             </Card>
 
             <Card className="p-5">
-              <p className="mb-2 text-[12.5px] font-semibold text-muted">Grade points</p>
-              <div className="grid grid-cols-4 gap-1.5 text-center text-[12px] sm:grid-cols-7">
-                {GRADE_POINTS.map((g) => (
-                  <div key={g.grade} className="rounded-lg bg-surface-2 px-1 py-1.5">
-                    <p className="font-bold text-ink">{g.grade}</p>
-                    <p className="text-muted">{g.point}</p>
-                  </div>
-                ))}
-              </div>
+              <p className="mb-2 text-[12.5px] font-semibold text-muted">SRM grade details</p>
+              <table className="w-full text-[12.5px]">
+                <thead>
+                  <tr className="text-left text-[11.5px] text-muted">
+                    <th className="pb-1.5 font-semibold">Grade</th>
+                    <th className="pb-1.5 font-semibold">Marks %</th>
+                    <th className="pb-1.5 font-semibold">Points</th>
+                    <th className="pb-1.5 font-semibold">Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {GRADE_POINTS.map((g) => (
+                    <tr key={g.grade} className="border-t border-line">
+                      <td className="py-1.5 font-bold text-ink">{g.grade}</td>
+                      <td className="py-1.5 text-muted tabular">{g.result === "Pass" || g.grade === "F" ? `${g.min}–${g.max}` : "—"}</td>
+                      <td className="py-1.5 text-ink tabular">{g.counts ? g.point : "not counted"}</td>
+                      <td
+                        className={cx(
+                          "py-1.5 font-semibold",
+                          g.result === "Pass" ? "text-emerald-600 dark:text-emerald-400" : g.result === "Withheld" ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400",
+                        )}
+                      >
+                        {g.result}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-[11.5px] text-muted">F, Ab, I and W count as 0 points. A withheld (*) result is left out until it is declared.</p>
             </Card>
           </div>
         </div>
