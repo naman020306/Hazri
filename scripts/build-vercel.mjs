@@ -13,6 +13,8 @@ const fn = `${out}/functions/api.func`;
 await rm(out, { recursive: true, force: true });
 await mkdir(fn, { recursive: true });
 await cp("dist", `${out}/static`, { recursive: true });
+// The Android app, downloadable from the site root (kept out of dist/ so the app doesn't ship itself).
+await cp("downloads/Hazri.apk", `${out}/static/Hazri.apk`);
 
 const bundle = await rolldown({
   input: "server/src/vercel.ts",

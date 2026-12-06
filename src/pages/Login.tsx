@@ -302,6 +302,11 @@ export function Login() {
           )}
 
         </div>
+        {!IS_NATIVE && (
+          <a href="/Hazri.apk" download className="mt-4 block text-center text-[12.5px] font-semibold text-primary">
+            Get the Android app (APK)
+          </a>
+        )}
       </motion.div>
     </div>
   );

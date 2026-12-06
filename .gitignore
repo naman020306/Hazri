@@ -10,3 +10,4 @@ dist
 
 # Built Android app (see README → Android app)
 *.apk
+!downloads/Hazri.apk
