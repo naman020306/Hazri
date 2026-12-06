@@ -35,16 +35,20 @@ async function modelsToTry(key: string): Promise<string[]> {
   const usable = (data.models ?? [])
     .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
     .map((m) => m.name.replace(/^models\//, ""))
-    .filter((n) => /flash/i.test(n) && !/lite|image|tts|audio|live|thinking|exp|preview|embedding/i.test(n));
+    .filter((n) => /flash/i.test(n) && !/image|tts|audio|live|thinking|exp|preview|embedding|omni/i.test(n));
   const version = (n: string) => Number(n.match(/(\d+(?:\.\d+)?)/)?.[1] ?? 0);
   usable.sort((a, b) => version(b) - version(a) || a.length - b.length);
-  // Gemini 2.5 Flash first: with thinking off it answers in seconds and reads tables well.
-  // Then the stable alias, then newer models (they think first, so they are slower).
-  const fast = usable.filter((n) => /^gemini-2\.5-flash$/.test(n));
-  const alias = usable.filter((n) => /latest/.test(n));
-  const rest = usable.filter((n) => !/latest/.test(n) && !/omni/.test(n) && !fast.includes(n));
-  modelsCache = [...fast, ...alias, ...rest].slice(0, 4);
-  if (!modelsCache.length) modelsCache = ["gemini-flash-latest", "gemini-2.5-flash"];
+  // Free-tier "flash" models are often busy or slow; "flash-lite" ones answer fast and
+  // read a printed table well. Alternate: stable alias, lite alias, newest of each.
+  const lite = usable.filter((n) => /lite/.test(n));
+  const full = usable.filter((n) => !/lite/.test(n));
+  const latest = (xs: string[]) => [...xs.filter((n) => /latest/.test(n)), ...xs.filter((n) => !/latest/.test(n))];
+  const a = latest(full);
+  const b = latest(lite);
+  const order: string[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) for (const x of [b[i], a[i]]) if (x && !order.includes(x)) order.push(x);
+  modelsCache = order.slice(0, 5);
+  if (!modelsCache.length) modelsCache = ["gemini-flash-lite-latest", "gemini-flash-latest"];
   console.log(`AI: will try ${modelsCache.join(" -> ")}`);
   return modelsCache;
 }
@@ -98,7 +102,7 @@ export async function readTimetableAi(imageBase64: string, mime: string): Promis
       },
     });
   // Try each model until one answers, inside the function's time limit (300 s).
-  const deadline = Date.now() + 170_000;
+  const deadline = Date.now() + 95_000; // browsers and the edge drop a request after ~2 min
   let res: Response | null = null;
   let lastError = "no model tried";
   for (const model of models) {
@@ -111,7 +115,7 @@ export async function readTimetableAi(imageBase64: string, mime: string): Promis
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: bodyFor(model, think),
-          signal: AbortSignal.timeout(Math.min(60_000, left)),
+          signal: AbortSignal.timeout(Math.min(40_000, left)),
         });
       } catch (e) {
         lastError = `${model}: ${e instanceof Error ? e.message : e}`;
