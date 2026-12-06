@@ -307,7 +307,7 @@ export function ScanAttendance() {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      className="absolute inset-0 grid place-items-center rounded-3xl bg-black/55 backdrop-blur-[2px]"
+                      className="absolute inset-0 grid place-items-center rounded-3xl bg-black/55"
                     >
                       <div className="text-center">
                         <LoaderCircle className="mx-auto size-12 animate-spin text-white" />

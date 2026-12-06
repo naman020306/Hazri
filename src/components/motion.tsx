@@ -279,7 +279,7 @@ export function Modal({
       {open && (
         <div className="fixed inset-0 z-[70] grid place-items-center p-4">
           <motion.div
-            className="absolute inset-0 bg-black/45 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-black/55"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

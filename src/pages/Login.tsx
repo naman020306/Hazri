@@ -5,6 +5,7 @@ import { GraduationCap, KeyRound, LoaderCircle, LogIn, ShieldCheck, Sparkles, Us
 import { ROLE_HOME, ROLE_PAGES, signInWithGoogle, signInWithPassword, type AuthSession } from "../data/source";
 import { auth } from "../data/api";
 import { warmPage } from "../lib/pages";
+import { IS_NATIVE } from "../lib/native";
 import { EASE_OUT } from "../components/motion";
 import { Segmented, cx } from "../components/ui";
 
@@ -80,6 +81,11 @@ export function Login() {
 
   // Google button, when the server has a client ID.
   useEffect(() => {
+    // Google doesn't allow its sign-in inside apps' built-in browsers: the app uses roll + password.
+    if (IS_NATIVE) {
+      setGoogleId(null);
+      return;
+    }
     auth
       .config()
       .then((c) => setGoogleId(c.googleClientId))
@@ -114,7 +120,7 @@ export function Login() {
 
   const meta = WHO[who];
   return (
-    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-bg px-4 py-10">
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-bg px-4 py-10 pt-[calc(2.5rem+var(--sat))]">
       <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 size-[640px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(99,102,241,0.22),transparent_65%)]" />
       <div aria-hidden className="pointer-events-none absolute -bottom-48 -left-24 size-[520px] rounded-full bg-[radial-gradient(circle,rgba(168,85,247,0.16),transparent_65%)]" />
 
@@ -279,11 +285,13 @@ export function Login() {
           </form>
           )}
 
+          {!IS_NATIVE && (
           <div className="my-5 flex items-center gap-3 text-[11px] font-semibold tracking-wider text-muted uppercase">
             <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
           </div>
+          )}
 
-          {googleId ? (
+          {IS_NATIVE ? null : googleId ? (
             <div className="flex justify-center">
               <div ref={googleBtn} className={cx("w-full max-w-[360px]", busy === "google" && "pointer-events-none opacity-60")} />
             </div>

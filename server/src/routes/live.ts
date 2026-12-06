@@ -28,6 +28,7 @@ import { requireFaculty, requireStudent, requireTeaches, requireUser, teaches } 
 import { addDays, iso, minutesNow, toMinutes } from "../lib/dates.ts";
 import { base } from "../stats.ts";
 import { advanceCrowd, type LiveRow } from "../crowd.ts";
+import { mySubjects } from "../personal.ts";
 
 const DEFAULT_ROTATE_S = 10;
 /** A code still counts this long after it leaves the screen. */
@@ -500,6 +501,14 @@ export function registerLive(r: Router, db: DB) {
         `INSERT INTO scans (session_id, student_idx, device_id, lat, lng, distance_m, at) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id, student_idx) DO NOTHING`,
       ).run(s.id, idx, deviceId, lat ?? null, lng ?? null, distanceM, stamp);
+      // The student's own tracker counts it too, when they have this subject.
+      const mine = personalSubjectFor(db, idx, subj);
+      if (mine) {
+        db.prepare(
+          `INSERT INTO my_attendance (student_idx, date, period, subject_id, mark) VALUES (?, ?, ?, ?, 'P')
+           ON CONFLICT(student_idx, date, period) DO UPDATE SET mark = 'P', subject_id = excluded.subject_id`,
+        ).run(idx, s.date, s.period, mine);
+      }
     });
     bumpVersion();
     return { ok: true, already: false, mark: "P", markedAt: stamp, checks, ...info };
@@ -514,6 +523,20 @@ export function registerLive(r: Router, db: DB) {
     const res = db.prepare("DELETE FROM devices WHERE student_idx = ?").run(st.idx);
     return { ok: true, removed: Number(res.changes) };
   });
+}
+
+const normKey = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** The student's own subject for a class subject: same code, else same name, else same short name. */
+function personalSubjectFor(db: DB, idx: number, subj: { code: string; name: string; short: string; type: string }): string | null {
+  const list = mySubjects(db, idx);
+  const byType = (xs: typeof list) => xs.find((x) => x.type === subj.type) ?? xs[0];
+  const code = normKey(subj.code ?? "");
+  const hit =
+    (code && byType(list.filter((x) => x.code && normKey(x.code) === code))) ||
+    list.find((x) => normKey(x.name) === normKey(subj.name)) ||
+    list.find((x) => normKey(x.short) === normKey(subj.short));
+  return hit ? hit.id : null;
 }
 
 /** Lets app.ts send the 422 body that a rejected scan attaches. */
