@@ -247,7 +247,7 @@ export function signOut(): void {
 
 /** Pages each role may open (the rest redirect to the role's home page). */
 export const ROLE_PAGES: Record<AuthSession["role"], string[]> = {
-  student: ["/", "/subjects", "/hourwise", "/planner", "/calculator", "/marks", "/scan"],
+  student: ["/", "/subjects", "/hourwise", "/planner", "/calculator", "/gpa", "/marks", "/scan"],
   faculty: ["/faculty", "/live"],
   admin: ["/admin", "/faculty", "/live"],
 };

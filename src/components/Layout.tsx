@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
+  Award,
   Bell,
   Calculator,
   CalendarClock,
@@ -47,6 +48,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
       { to: "/hourwise", label: "Hour-wise", icon: CalendarClock },
       { to: "/planner", label: "75% Planner", icon: Calculator },
       { to: "/calculator", label: "My Calculator", icon: NotebookPen },
+      { to: "/gpa", label: "GPA Calculator", icon: Award },
       { to: "/marks", label: "Marks & Grades", icon: GraduationCap },
       { to: "/scan", label: "Mark Attendance", icon: ScanLine },
     ],

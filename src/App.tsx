@@ -13,6 +13,7 @@ const Dashboard = page("/", () => import("./pages/Dashboard"), "Dashboard");
 const HourWise = page("/hourwise", () => import("./pages/HourWise"), "HourWise");
 const Planner = page("/planner", () => import("./pages/Planner"), "Planner");
 const Calculator = page("/calculator", () => import("./pages/Calculator"), "Calculator");
+const Gpa = page("/gpa", () => import("./pages/Gpa"), "Gpa");
 const Marks = page("/marks", () => import("./pages/Marks"), "Marks");
 const ScanAttendance = page("/scan", () => import("./pages/ScanAttendance"), "ScanAttendance");
 const FacultyAnalysis = page("/faculty", () => import("./pages/FacultyAnalysis"), "FacultyAnalysis");
@@ -40,7 +41,7 @@ function RequireSignIn({ children }: { children: ReactNode }) {
   if (s && !ROLE_PAGES[s.role].includes(pathname)) return <Navigate to={ROLE_HOME[s.role]} replace />;
   // A student's pages are built from their own subjects: add at least one first.
   // (A timetable is optional: subjects with only "classes held so far" still work.)
-  if (s?.role === "student" && pathname !== "/subjects" && SUBJECTS.length === 0) {
+  if (s?.role === "student" && !["/subjects", "/calculator", "/gpa"].includes(pathname) && SUBJECTS.length === 0) {
     return <Navigate to="/subjects" replace />;
   }
   return <>{children}</>;
@@ -77,6 +78,7 @@ export function App() {
               <Route path="hourwise" element={<HourWise />} />
               <Route path="planner" element={<Planner />} />
               <Route path="calculator" element={<Calculator />} />
+              <Route path="gpa" element={<Gpa />} />
               <Route path="marks" element={<Marks />} />
               <Route path="scan" element={<ScanAttendance />} />
               <Route path="faculty" element={<FacultyAnalysis />} />
