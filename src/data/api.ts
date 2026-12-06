@@ -506,7 +506,16 @@ export interface MyDay {
   hours: { period: Period; subject: { id: string; short: string; name: string; color: string }; mark: "P" | "A" | "OD" | "C" | null }[];
 }
 
+/** What the server's AI read off a timetable photo (see server/src/ai.ts). */
+export interface AiTimetable {
+  periods: { no: number; start: string; end: string }[];
+  subjects: { code: string; name: string; faculty: string; lab: boolean }[];
+  slots: { day: number; period: number; codes: string[]; lab: boolean; text: string }[];
+}
+
 export const mine = {
+  /** Read a timetable photo with AI (a data: URL). ApiError 501 = AI not set up on this server. */
+  readTimetablePhoto: (image: string) => api<AiTimetable & { ok: true }>("/api/me/timetable/read", { body: { image } }),
   subjects: () => api<MySubject[]>("/api/me/subjects"),
   addSubject: (s: Partial<MySubject> & { name: string; heldBefore?: number; attendedBefore?: number }) =>
     api<{ subject: MySubject }>("/api/me/subjects", { body: s }),

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { GraduationCap, BookOpen, CalendarCheck, CalendarDays, Camera, ChevronLeft, ChevronRight, LoaderCircle, Plus, Save, Trash2, Wand2 } from "lucide-react";
 import { refreshData } from "../data/source";
-import { mine, myScores, type MyDay, type MySubject } from "../data/api";
+import { ApiError, mine, myScores, type MyDay, type MySubject } from "../data/api";
 import { addDays, fmtTime, iso } from "../lib/dates";
 import { useToast } from "../lib/toast";
-import { existingFor, readTimetablePhoto, shortName, type TimetableRead } from "../lib/timetableOcr";
+import { existingFor, fromAi, photoForUpload, readTimetablePhoto, shortName, type TimetableRead } from "../lib/timetableOcr";
 import { RevealGroup } from "../components/motion";
 import { Card, CardHeader, PageHeader, SubjectChip, cx } from "../components/ui";
 
@@ -302,7 +302,16 @@ function PhotoCard({ subjects, periods, busy, act }: { subjects: MySubject[]; pe
     setDraft(null);
     setFailed("");
     try {
-      const r = await readTimetablePhoto(file, (msg, done) => setProgress({ msg, done }));
+      // AI first (much more accurate); the built-in reader when AI isn't set up or fails.
+      let r: TimetableRead | null = null;
+      try {
+        setProgress({ msg: "Reading your timetable with AI…" });
+        const ai = await mine.readTimetablePhoto(await photoForUpload(file));
+        if (ai.slots.length) r = fromAi(ai);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 501)) console.warn("AI read failed, using the built-in reader", e);
+      }
+      if (!r) r = await readTimetablePhoto(file, (msg, done) => setProgress({ msg, done }));
       if (r && r.cells.length) {
         // Pre-fill each subject with the best guess; a subject already added wins.
         const pre: Record<string, string> = {};
@@ -376,7 +385,7 @@ function PhotoCard({ subjects, periods, busy, act }: { subjects: MySubject[]; pe
       <CardHeader
         icon={Camera}
         title="Read timetable from a photo"
-        subtitle="Upload a straight photo or screenshot of your college timetable (with its subject list, if it has one). Your subjects and hours are filled in for you to check before saving."
+        subtitle="Upload a photo or screenshot of your college timetable (with its subject list, if it has one). It is read by AI (Google Gemini) and filled in for you to check before saving."
       />
       <div className="space-y-4 p-5">
         <label className={cx(primaryBtn, "cursor-pointer")}>

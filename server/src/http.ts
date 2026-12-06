@@ -93,7 +93,7 @@ export class Router {
   }
 }
 
-const MAX_BODY = 1_000_000;
+const MAX_BODY = 4_000_000; // room for one timetable photo (/api/me/timetable/read)
 
 export async function readJson(req: IncomingMessage): Promise<unknown> {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return undefined;
