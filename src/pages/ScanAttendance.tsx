@@ -1,12 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
 import { Camera, CircleCheck, CircleX, LoaderCircle, MapPin, QrCode, RotateCcw, ShieldCheck, Smartphone, Timer } from "lucide-react";
-import { DATA_SOURCE, NOW, PERIODS, STUDENT, SUBJECT_BY_ID, nextTeachingDay, refreshData, scheduleFor, type ScheduleSlot, type SubjectId } from "../data/source";
+import { AUTH_ON, DATA_SOURCE, NOW, PERIODS, STUDENT, SUBJECT_BY_ID, nextTeachingDay, refreshData, scheduleFor, type ScheduleSlot, type SubjectId } from "../data/source";
 import { getPosition, live as liveApi, type OpenClass, type ScanResult } from "../data/api";
 import { fmtTime, toMinutes } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { Confetti, EASE_OUT, RevealGroup } from "../components/motion";
 import { Card, CardHeader, PageHeader, SubjectChip, cx } from "../components/ui";
+import { QrScanner } from "../components/QrScanner";
+
+/** The token inside a Hazri class QR: the QR holds ".../scan?t=TOKEN" (or the bare token). */
+function tokenFromQr(text: string): string | null {
+  let t = text.trim();
+  try {
+    const u = new URL(t);
+    t = u.searchParams.get("t") ?? "";
+  } catch {
+    // not a URL: maybe the bare token
+  }
+  return /^[\w-]+\.\d+\.[\w-]+$/.test(t) ? t : null;
+}
 
 type Scenario = "ok" | "screenshot" | "far";
 type StepState = "idle" | "run" | "ok" | "fail";
@@ -131,7 +144,12 @@ export function ScanAttendance() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const runApi = async (s: Scenario, token?: string) => {
+  // Real sign-ins: the camera reads the projector QR (or the student types its code).
+  const real = API && AUTH_ON;
+  const [camera, setCamera] = useState(false);
+  const [typed, setTyped] = useState("");
+
+  const runApi = async (s: Scenario, token?: string, code?: string) => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setScenario(s);
@@ -141,15 +159,15 @@ export function ScanAttendance() {
     setPhase("scanning");
     let res: ScanResult;
     try {
-      const cls = token ? null : (await liveApi.open())[0];
-      if (!token && !cls) {
+      const cls = token || code ? null : (await liveApi.open())[0];
+      if (!token && !code && !cls) {
         setPhase("idle");
         toast("No class is live right now. Start one from Live QR Session, then scan here.");
         return;
       }
       const pos = s === "far" ? null : await getPosition(6000);
       res = await liveApi.scan({
-        ...(token ? { token } : { sessionId: cls!.sessionId, demo: s === "ok" ? "camera" : s }),
+        ...(token ? { token } : code ? { code } : { sessionId: cls!.sessionId, demo: s === "ok" ? "camera" : s }),
         ...(pos ?? {}),
       });
     } catch (e) {
@@ -190,6 +208,10 @@ export function ScanAttendance() {
   };
 
   const run = (s: Scenario) => {
+    if (real) {
+      setCamera(true);
+      return;
+    }
     if (API) {
       void runApi(s);
       return;
@@ -392,6 +414,43 @@ export function ScanAttendance() {
               </div>
             </div>
           </motion.div>
+          {camera && (
+            <QrScanner
+              onClose={() => setCamera(false)}
+              onResult={(text) => {
+                setCamera(false);
+                const t = tokenFromQr(text);
+                if (t) void runApi("ok", t);
+                else toast("That isn't a Hazri class QR code");
+              }}
+            />
+          )}
+          {real ? (
+            <form
+              className="mt-4 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const c = typed.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                if (c.length !== 6) return toast("The code on the projector has 6 letters/digits");
+                setTyped("");
+                void runApi("ok", undefined, c);
+              }}
+            >
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                maxLength={8}
+                autoCapitalize="characters"
+                autoComplete="off"
+                placeholder="Or type the code"
+                aria-label="Code from the projector"
+                className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 font-mono text-sm tracking-widest text-ink outline-none placeholder:font-sans placeholder:tracking-normal focus:border-primary"
+              />
+              <button type="submit" disabled={busy} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+                Mark
+              </button>
+            </form>
+          ) : (
           <div className="mt-4 grid grid-cols-2 gap-2">
             {[
               { s: "screenshot" as const, label: "Try a forwarded screenshot" },
@@ -410,6 +469,7 @@ export function ScanAttendance() {
               </motion.button>
             ))}
           </div>
+          )}
         </motion.div>
 
         <RevealGroup className="space-y-5">
@@ -417,7 +477,7 @@ export function ScanAttendance() {
             <CardHeader
               icon={QrCode}
               title={isLive ? "Class in progress" : API ? "No class is live" : "Demo class"}
-              subtitle={isLive ? "Attendance window is open" : API ? "Start one from Live QR Session, then scan here" : "No class is running right now — using the next one for the demo"}
+              subtitle={isLive ? "Attendance window is open" : real ? "When your teacher opens a live class, scan its QR here" : API ? "Start one from Live QR Session, then scan here" : "No class is running right now — using the next one for the demo"}
               action={
                 isLive ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">

@@ -68,3 +68,20 @@ The mock data is seeded, so every reload shows the same numbers. Semester dates 
 ## Deploy
 
 Vercel works out of the box. `vercel.json` rewrites all routes to `index.html` for client-side routing.
+
+## Android app (APK)
+
+`android/` is a [Capacitor](https://capacitorjs.com) project that ships the built site inside the
+app (screens open instantly) and talks to the live API set in `.env.android`.
+
+Needs Java 21+ and the Android SDK (platform 37, build-tools 37; `ANDROID_HOME` set, or
+`android/local.properties` with `sdk.dir=`).
+
+```bash
+npm run build:android            # build the site for the app + copy it into android/
+cd android && gradlew assembleDebug
+# → android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+In the app, sign in with roll number / ID and password (Google blocks its sign-in inside
+apps). QR attendance asks for camera and location permission the first time.

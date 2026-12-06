@@ -16,7 +16,7 @@ import {
   Timer,
   Users,
 } from "lucide-react";
-import { CLASS_SIZE, DATA_SOURCE, PERIODS, SESSIONS, getSession, STUDENTS, SUBJECTS, SUBJECT_BY_ID, TODAY, refreshData, type Session, type SubjectId } from "../data/source";
+import { AUTH_ON, CLASS_SIZE, DATA_SOURCE, PERIODS, SESSIONS, getSession, STUDENTS, SUBJECTS, SUBJECT_BY_ID, TODAY, refreshData, type Session, type SubjectId } from "../data/source";
 import { getPosition, live as liveApi, scanUrl, type LiveAttempt, type LiveScan, type ScanCheckKey } from "../data/api";
 import { addDays, fmtTime, fromIso, iso, toMinutes } from "../lib/dates";
 import { useToast } from "../lib/toast";
@@ -283,7 +283,8 @@ export function LiveSession() {
         ...(pos ? { lat: pos.lat, lng: pos.lng } : {}),
         radiusM: radius,
         rotateSeconds: rotateEvery,
-        simulateCrowd: true,
+        // Demo mode only: fills the room with simulated students (the live site ignores it).
+        simulateCrowd: !AUTH_ON,
       });
       apiLive.current = { sessionId: r.sessionId, facultyId: subject.facultyId, window0: r.window };
       clockOffset.current = Date.parse(r.serverNow) - Date.now();

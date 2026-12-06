@@ -17,6 +17,7 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.0",
     "@vercel/blob": "^2.9.0",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.88.0",
     "motion": "^15.0.1",
     "qrcode.react": "^4.2.0",

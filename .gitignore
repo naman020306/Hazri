@@ -7,3 +7,6 @@ dist
 .claude/
 *.tsbuildinfo
 .vercel/
+
+# Built Android app (see README → Android app)
+*.apk
