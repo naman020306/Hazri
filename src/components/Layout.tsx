@@ -238,7 +238,7 @@ export function Layout() {
   return (
     <div className="min-h-screen bg-bg">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] border-r border-line bg-surface lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] border-r border-line bg-surface pt-[var(--sat)] lg:block">
         <SidebarContent group="nav-desktop" />
       </aside>
 
@@ -247,7 +247,7 @@ export function Layout() {
         {open && (
           <div key="drawer" className="fixed inset-0 z-50 lg:hidden">
             <motion.div
-              className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
+              className="absolute inset-0 bg-black/50"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -264,7 +264,7 @@ export function Layout() {
               onDragEnd={(_, info) => {
                 if (info.offset.x < -70 || info.velocity.x < -450) setOpen(false);
               }}
-              className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface shadow-2xl"
+              className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-surface pt-[var(--sat)] shadow-2xl"
             >
               <button
                 type="button"
@@ -281,7 +281,7 @@ export function Layout() {
       </AnimatePresence>
 
       <div className="lg:pl-[260px]">
-        <header className="sticky top-0 z-20 border-b border-line bg-bg/95">
+        <header className="sticky top-0 z-20 border-b border-line bg-bg/95 pt-[var(--sat)]">
           <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
             <motion.button
               type="button"

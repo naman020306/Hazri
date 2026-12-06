@@ -8,9 +8,14 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "build:vercel": "npm run build && node scripts/build-vercel.mjs"
+    "build:vercel": "npm run build && node scripts/build-vercel.mjs",
+    "build:android": "tsc --noEmit && vite build --mode android && cap sync android",
+    "apk": "npm run build:android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
     "@vercel/blob": "^2.9.0",
     "lucide-react": "^1.88.0",
     "motion": "^15.0.1",
@@ -22,6 +27,7 @@
     "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

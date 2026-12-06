@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Hazri</string>
+    <string name="title_activity_main">Hazri</string>
+    <string name="package_name">app.hazri.student</string>
+    <string name="custom_url_scheme">app.hazri.student</string>
+</resources>

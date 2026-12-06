@@ -150,6 +150,10 @@ const token = (await call("GET", `/api/live/${target.session.id}/token`, undefin
 const me = (await call("POST", "/api/auth/demo", { role: "student" })).data.token;
 const other = (await call("POST", "/api/auth/demo", { role: "student", id: "24CSE001" })).data.token;
 
+// The student tracks this subject too (same course code): a QR scan should show up in their own tracker.
+const mineSub = await call("POST", "/api/me/subjects", { name: "Networks (mine)", short: "NETS", code: target.subject.code }, me);
+check(mineSub.status === 200, "student adds the live class's subject to their tracker");
+
 let r = await call("POST", "/api/live/scan", { token: token + "x", deviceId: "phone-naman-123" }, me);
 check(r.status === 422 && r.data.checks[0].key === "token" && !r.data.checks[0].ok, "tampered token rejected");
 
@@ -161,6 +165,9 @@ check(r.status === 422 && r.data.reason.includes("location"), "missing location 
 
 r = await call("POST", "/api/live/scan", { token, deviceId: "phone-naman-123", lat: classLat + 0.0002, lng: classLng, accuracy: 12 }, me);
 check(r.status === 200 && r.data.ok && r.data.mark === "P" && r.data.checks.every((c: any) => c.ok), `scan accepted (${r.data.distanceM} m)`);
+const myDayAfterScan = (await call("GET", `/api/me/day?date=${target.session.date}`, undefined, me)).data;
+const scannedHour = myDayAfterScan.hours.find((h: any) => h.period.no === target.session.period);
+check(scannedHour?.mark === "P" && scannedHour?.subject?.id === mineSub.data.subject.id, "QR scan also marks the student's own tracker");
 
 r = await call("POST", "/api/live/scan", { token, deviceId: "phone-naman-123", lat: classLat, lng: classLng }, me);
 check(r.status === 200 && r.data.already, "second scan is idempotent");

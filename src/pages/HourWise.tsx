@@ -555,7 +555,7 @@ export function HourWise() {
               </div>
             }
           />
-          <div className="grid overflow-hidden p-3 sm:p-5">
+          <div className="grid grid-cols-[minmax(0,1fr)] overflow-hidden p-3 sm:p-5">
             {/* both weeks share one grid cell, so the old one slides out while the new one slides in (no height jump) */}
             <AnimatePresence custom={dir} initial={false}>
               <motion.div

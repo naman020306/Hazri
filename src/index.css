@@ -183,3 +183,13 @@ input[type="range"].slider::-moz-range-thumb {
     animation: none;
   }
 }
+
+/* Android app (edge-to-edge): keep content clear of the status and navigation bars.
+   Capacitor sets --safe-area-inset-*; in a browser both are 0. */
+:root {
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+body {
+  padding-bottom: var(--sab);
+}
