@@ -70,6 +70,11 @@ check("student shows in admin roster", JSON.stringify(roster.json).includes(roll
 const fs2 = await call("GET", "/api/snapshot", undefined, fac);
 check("faculty snapshot with one student", fs2.status === 200 && fs2.json.students.length === 1, fs2.json.students);
 
+// Timetable photo by AI: off without GEMINI_API_KEY (the app then reads the photo itself).
+const aiOff = await call("POST", "/api/me/timetable/read", { image: "data:image/jpeg;base64,AAAA" }, st);
+check("AI photo reading answers 501 when no key is set", aiOff.status === 501, aiOff.json);
+check("AI photo reading needs a student sign-in", (await call("POST", "/api/me/timetable/read", { image: "AAAA" })).status === 401);
+
 // Live QR class with real sign-ins: no simulated scans or crowd; a real QR token works.
 const cand = (await call("GET", "/api/live/candidates", undefined, fac)).json.find((c: any) => c.canStart);
 if (cand) {

@@ -149,6 +149,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     req.url = `/api/${p}${q ? `?${q}` : ""}`;
   }
   try {
+    if ((req.url ?? "").startsWith("/api/me/timetable/read")) {
+      // Slow (an AI call) and touches the DB only to check the sign-in: don't make
+      // everyone else's requests queue behind it.
+      await serial(async () => {
+        if (!handle) await init();
+      });
+      await handle!(req, res);
+      return;
+    }
     await serial(() => serve(req, res));
   } catch (e) {
     console.error(e);

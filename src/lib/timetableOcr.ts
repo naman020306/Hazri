@@ -14,7 +14,7 @@
  *      cell like "21CSC302J Lab 001" becomes "Computer Networks Lab".
  * Everything is a suggestion: the caller shows it for review before saving.
  */
-import type { MySubject } from "../data/api";
+import type { AiTimetable, MySubject } from "../data/api";
 
 // ---------------------------------------------------------------- types
 
@@ -753,5 +753,56 @@ export function interpret(tables: Table[], texts1: string[][][], texts2: string[
     cells,
     groups: [...groups.values()].sort((a, b) => b.hours - a.hours),
     periods: p,
+  };
+}
+
+// ---------------------------------------------------------------- AI result → review screen
+
+/**
+ * Shrinks a photo for upload: longest side ≤ 1600 px, JPEG. Enough for a
+ * timetable, and keeps the upload small on mobile data.
+ */
+export async function photoForUpload(file: Blob): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+/** Turns the AI's answer into the same shape the photo reader produces, for the same review screen. */
+export function fromAi(ai: AiTimetable): TimetableRead {
+  const catalog: CatalogEntry[] = ai.subjects.map((s, i) => ({ key: `k${i}`, code: s.code, name: s.name || s.code, faculty: s.faculty, lab: s.lab }));
+  const keyFor = (code: string, lab: boolean): string => {
+    const n = norm(code);
+    const same = catalog.filter((c) => norm(c.code) === n || norm(c.name) === n);
+    const hit = same.find((c) => c.lab === lab) ?? same[0];
+    if (hit) return hit.key;
+    // In the grid but not in the list: add it, named by its code.
+    const e: CatalogEntry = { key: `k${catalog.length}`, code, name: code, faculty: "", lab };
+    catalog.push(e);
+    return e.key;
+  };
+  const cells: CellGuess[] = [];
+  const groups = new Map<string, SubjectGroup>();
+  for (const s of ai.slots) {
+    const keys = [...new Set(s.codes.map((c) => keyFor(c, s.lab)))];
+    const elective = keys.length > 1;
+    const id = elective ? "elective" : `k:${keys[0]}`;
+    const first = catalog.find((c) => c.key === keys[0])!;
+    const g = groups.get(id) ?? { id, label: elective ? "Elective slot" : first.code + (first.lab ? " Lab" : ""), hours: 0, options: [] };
+    g.hours++;
+    for (const k of keys) if (!g.options.includes(k)) g.options.push(k);
+    groups.set(id, g);
+    cells.push({ weekday: s.day, period: s.period, raw: s.text || s.codes.join(" / "), group: id });
+  }
+  return {
+    catalog,
+    cells,
+    groups: [...groups.values()].sort((a, b) => b.hours - a.hours),
+    periods: Math.max(0, ...ai.slots.map((s) => s.period)),
   };
 }

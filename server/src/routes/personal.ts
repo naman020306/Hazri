@@ -1,7 +1,8 @@
 /** A student's own subjects, timetable and hour-by-hour attendance. */
 import type { DB } from "../db.ts";
 import { bumpVersion, transaction } from "../db.ts";
-import { badRequest, conflict, notFound, num, obj, str, type Router } from "../http.ts";
+import { HttpError, badRequest, conflict, notFound, num, obj, str, type Router } from "../http.ts";
+import { aiEnabled, readTimetableAi } from "../ai.ts";
 import { requireStudent } from "../guards.ts";
 import { isIsoDate, iso } from "../lib/dates.ts";
 import { PALETTE, myDay, mySubjects, myTimetable } from "../personal.ts";
@@ -130,6 +131,36 @@ export function registerPersonal(r: Router, db: DB) {
   });
 
   r.get("/api/me/timetable", (ctx) => ({ periods: periods(), slots: myTimetable(db, requireStudent(ctx)) }));
+
+  /**
+   * Read a timetable photo with AI: { image: base64 (or data: URL), mime? }.
+   * Returns periods, the subject list and each class slot, for the student to
+   * check before saving. 501 when no AI key is set (the app then reads it itself).
+   */
+  const aiUse = new Map<number, number[]>();
+  r.post("/api/me/timetable/read", async (ctx) => {
+    const idx = requireStudent(ctx);
+    if (!aiEnabled()) throw new HttpError(501, "ai_off", "Photo reading by AI isn't set up on this server");
+    const now = Date.now();
+    const recent = (aiUse.get(idx) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= 20) throw new HttpError(429, "too_many", "That's 20 photos this hour. Try again later.");
+    aiUse.set(idx, [...recent, now]);
+    const body = obj(ctx.body);
+    let image = str(body, "image", { max: 3_900_000 });
+    let mime = str(body, "mime", { optional: true }) || "image/jpeg";
+    const m = image.match(/^data:([\w/+.-]+);base64,/);
+    if (m) {
+      mime = m[1];
+      image = image.slice(m[0].length);
+    }
+    if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw badRequest("Send a JPEG, PNG or WebP photo");
+    try {
+      return { ok: true, ...(await readTimetableAi(image, mime)) };
+    } catch (e) {
+      console.error("AI timetable read failed:", e instanceof Error ? e.message : e);
+      throw new HttpError(502, "ai_failed", "Couldn't read that photo. Try a clearer, straight photo, or fill the grid by hand.");
+    }
+  });
 
   /** One slot: { weekday: 1–6, period, subjectId | null }, or many: { slots: [...], replace?: true }. */
   r.put("/api/me/timetable", (ctx) => {
