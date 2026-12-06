@@ -38,9 +38,12 @@ async function modelsToTry(key: string): Promise<string[]> {
     .filter((n) => /flash/i.test(n) && !/lite|image|tts|audio|live|thinking|exp|preview|embedding/i.test(n));
   const version = (n: string) => Number(n.match(/(\d+(?:\.\d+)?)/)?.[1] ?? 0);
   usable.sort((a, b) => version(b) - version(a) || a.length - b.length);
+  // Gemini 2.5 Flash first: with thinking off it answers in seconds and reads tables well.
+  // Then the stable alias, then newer models (they think first, so they are slower).
+  const fast = usable.filter((n) => /^gemini-2\.5-flash$/.test(n));
   const alias = usable.filter((n) => /latest/.test(n));
-  const rest = usable.filter((n) => !/latest/.test(n) && !/omni/.test(n));
-  modelsCache = [...alias, ...rest].slice(0, 5);
+  const rest = usable.filter((n) => !/latest/.test(n) && !/omni/.test(n) && !fast.includes(n));
+  modelsCache = [...fast, ...alias, ...rest].slice(0, 4);
   if (!modelsCache.length) modelsCache = ["gemini-flash-latest", "gemini-2.5-flash"];
   console.log(`AI: will try ${modelsCache.join(" -> ")}`);
   return modelsCache;
@@ -80,37 +83,52 @@ export async function readTimetableAi(imageBase64: string, mime: string): Promis
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
   const models = await modelsToTry(key);
-  const body = JSON.stringify({
-    contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data: imageBase64 } }, { text: PROMPT }] }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: SCHEMA },
-  });
-  // Try each model until one answers, inside the function's time limit (60 s).
-  const deadline = Date.now() + 52_000;
+  // Reading a timetable needs little "thinking": turn it down so answers come fast.
+  // (2.5 models take a token budget, 3.x models a level; a model that rejects the
+  // setting is asked again without it.)
+  const thinking = (model: string) => (/2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: "low" });
+  const bodyFor = (model: string, think: boolean) =>
+    JSON.stringify({
+      contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data: imageBase64 } }, { text: PROMPT }] }],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseSchema: SCHEMA,
+        ...(think ? { thinkingConfig: thinking(model) } : {}),
+      },
+    });
+  // Try each model until one answers, inside the function's time limit (300 s).
+  const deadline = Date.now() + 170_000;
   let res: Response | null = null;
   let lastError = "no model tried";
   for (const model of models) {
-    const left = deadline - Date.now();
-    if (left < 6_000) break;
-    const t0 = Date.now();
-    try {
-      res = await fetch(`${BASE()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body,
-        signal: AbortSignal.timeout(Math.min(30_000, left)),
-      });
-    } catch (e) {
-      lastError = `${model}: ${e instanceof Error ? e.message : e}`;
-      console.log(`AI: ${model} gave no answer in ${Date.now() - t0}ms, trying the next model`);
+    for (const think of [true, false]) {
+      const left = deadline - Date.now();
+      if (left < 8_000) break;
+      const t0 = Date.now();
+      try {
+        res = await fetch(`${BASE()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: bodyFor(model, think),
+          signal: AbortSignal.timeout(Math.min(60_000, left)),
+        });
+      } catch (e) {
+        lastError = `${model}: ${e instanceof Error ? e.message : e}`;
+        console.log(`AI: ${model} gave no answer in ${Date.now() - t0}ms, trying the next model`);
+        res = null;
+        break;
+      }
+      console.log(`AI: ${model}${think ? "" : " (default thinking)"} answered ${res.status} in ${Date.now() - t0}ms`);
+      if (res.ok) break;
+      lastError = `${model} ${res.status}: ${(await res.text().catch(() => "")).slice(0, 160)}`;
+      if (res.status === 404) modelsCache = null; // retired model: list again next time
+      const retryPlain = res.status === 400 && think; // maybe it doesn't take the thinking setting
       res = null;
-      continue;
+      if (!retryPlain) break;
     }
-    console.log(`AI: ${model} answered ${res.status} in ${Date.now() - t0}ms`);
-    if (res.ok) break;
-    lastError = `${model} ${res.status}: ${(await res.text().catch(() => "")).slice(0, 160)}`;
-    if (res.status === 404) modelsCache = null; // retired model: list again next time
-    if (res.status === 400 || res.status === 401 || res.status === 403) break; // key or request is wrong: other models won't help
-    res = null; // busy (429/500/503): next model
+    if (res?.ok) break;
+    if (/40[13]/.test(lastError.split(":")[0].split(" ").pop() ?? "")) break; // bad key: other models won't help
   }
   if (!res?.ok) throw new Error(`Gemini: ${lastError}`);
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
