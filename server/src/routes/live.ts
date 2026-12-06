@@ -23,12 +23,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { DB } from "../db.ts";
 import { bumpVersion, transaction } from "../db.ts";
-import { HttpError, badRequest, conflict, forbidden, notFound, num, obj, sendJson, str, type Router } from "../http.ts";
+import { HttpError, badRequest, conflict, notFound, num, obj, sendJson, str, type Router } from "../http.ts";
 import { requireFaculty, requireStudent, requireTeaches, requireUser, teaches } from "../guards.ts";
 import { addDays, iso, minutesNow, toMinutes } from "../lib/dates.ts";
 import { base } from "../stats.ts";
 import { advanceCrowd, type LiveRow } from "../crowd.ts";
 import { mySubjects } from "../personal.ts";
+import { AUTH_REQUIRED } from "../auth.ts";
 
 const DEFAULT_ROTATE_S = 10;
 /** A code still counts this long after it leaves the screen. */
@@ -36,6 +37,12 @@ const GRACE_MS = Number(process.env.QR_GRACE_S ?? 20) * 1000;
 /** Typed codes are recognised this far back, so an old one reads "expired", not "unknown". */
 const LOOKBACK_MS = 5 * 60_000;
 const STRICT = process.env.QR_STRICT === "1";
+/**
+ * Demo helpers (simulated scans, a simulated class crowd) only exist in demo mode.
+ * With real sign-ins (AUTH_REQUIRED=1) attendance needs a real QR or projector code,
+ * and no simulated students are ever marked.
+ */
+const DEMO_SCANS = !STRICT && !AUTH_REQUIRED;
 const DEFAULT_RADIUS_M = Number(process.env.GEOFENCE_RADIUS_M ?? 60);
 const CAMPUS =
   process.env.CAMPUS_LAT && process.env.CAMPUS_LNG ? { lat: Number(process.env.CAMPUS_LAT), lng: Number(process.env.CAMPUS_LNG) } : null;
@@ -230,9 +237,9 @@ export function registerLive(r: Router, db: DB) {
     const lng = num(body, "lng", { optional: true, min: -180, max: 180 });
     const radiusM = num(body, "radiusM", { optional: true, min: 10, max: 1000 }) ?? DEFAULT_RADIUS_M;
     const rotateS = num(body, "rotateSeconds", { optional: true, min: 5, max: 60 }) ?? DEFAULT_ROTATE_S;
-    const simulate = body.simulateCrowd === true;
+    // Ignored outside demo mode, so a real class never gets simulated attendance.
+    const simulate = body.simulateCrowd === true && DEMO_SCANS;
     if ((lat === undefined) !== (lng === undefined)) throw badRequest("Send both lat and lng, or neither");
-    if (simulate && STRICT) throw forbidden("simulateCrowd is off when QR_STRICT=1");
 
     const s = sessionWithPeriod(db, sessionId);
     requireTeaches(db, fid, s.subject);
@@ -418,7 +425,7 @@ export function registerLive(r: Router, db: DB) {
       if (!match) return fail("token", "No live class has this code", "Wrong or expired code");
       live = match.live;
       win = match.window;
-    } else if (!STRICT && typeof body.sessionId === "string" && typeof body.demo === "string") {
+    } else if (DEMO_SCANS && typeof body.sessionId === "string" && typeof body.demo === "string") {
       if (body.demo !== "camera" && body.demo !== "screenshot" && body.demo !== "far") throw badRequest('demo must be "camera", "screenshot" or "far"');
       demo = body.demo;
       live = liveRow(db, body.sessionId);

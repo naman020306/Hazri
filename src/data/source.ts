@@ -65,6 +65,8 @@ export let CLASS_AVG_ATTENDANCE = gen.CLASS_AVG_ATTENDANCE;
 export let SELF_MARKS_SUMMARY = gen.SELF_MARKS_SUMMARY;
 export let SELF_OVERALL_RANK = gen.SELF_OVERALL_RANK;
 export let FACULTY_SUMMARY = gen.FACULTY_SUMMARY;
+/** The server wants real sign-ins (the live site): demo helpers such as simulated scans are off. */
+export let AUTH_ON = false;
 
 let snap: Snapshot | null = null;
 let sessionById = new Map<string, gen.Session>();
@@ -74,6 +76,7 @@ function apply(s: Snapshot): void {
   snap = s;
   NOW = new Date();
   TODAY = fromIso(s.meta.today);
+  AUTH_ON = !!s.meta.authRequired;
   SEMESTER = {
     ...c.semester,
     start: fromIso(c.semester.start),

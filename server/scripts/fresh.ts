@@ -4,7 +4,7 @@
  * roll and gets an empty personal workspace. Faculty and admin pages still work.
  * Run: node scripts/fresh.ts
  */
-process.env.AUTH_REQUIRED = "1";
+import "./auth-on.ts"; // must be the first import: modules read AUTH_REQUIRED as they load
 import "../src/tz.ts";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -69,6 +69,21 @@ const roster = await call("GET", "/api/admin/students", undefined, admin);
 check("student shows in admin roster", JSON.stringify(roster.json).includes(roll.toUpperCase()), roster.json);
 const fs2 = await call("GET", "/api/snapshot", undefined, fac);
 check("faculty snapshot with one student", fs2.status === 200 && fs2.json.students.length === 1, fs2.json.students);
+
+// Live QR class with real sign-ins: no simulated scans or crowd; a real QR token works.
+const cand = (await call("GET", "/api/live/candidates", undefined, fac)).json.find((c: any) => c.canStart);
+if (cand) {
+  const started = await call("POST", "/api/live/start", { sessionId: cand.session.id, simulateCrowd: true }, fac);
+  check("faculty starts a live class", started.status === 200 && !!started.json.token, started.json);
+  const fake = await call("POST", "/api/live/scan", { sessionId: cand.session.id, demo: "camera", deviceId: "phone-test-0001" }, st);
+  check("simulated scan refused with real sign-ins", fake.status === 400, fake.json);
+  const real = await call("POST", "/api/live/scan", { token: started.json.token, deviceId: "phone-test-0001" }, st);
+  check("real QR token scan accepted", real.status === 200 && real.json.ok, real.json);
+  const byCode = await call("POST", "/api/live/scan", { code: started.json.code, deviceId: "phone-test-0001" }, st);
+  check("projector code works too (already marked)", byCode.status === 200 && byCode.json.already, byCode.json);
+  const present = (db.prepare("SELECT COUNT(*) AS n FROM attendance WHERE session_id = ? AND mark = 'P'").get(cand.session.id) as any).n;
+  check("no simulated students marked", present === 1, present);
+} else check("a class can be started", false, "no candidates");
 
 server.close();
 console.log(failed ? `\n${failed} failed` : "\nall fresh-start checks passed");

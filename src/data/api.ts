@@ -366,7 +366,8 @@ export function getPosition(timeoutMs = 8000): Promise<{ lat: number; lng: numbe
 
 /** What the projector QR should encode: a phone camera opens the scan page with the token. */
 export function scanUrl(token: string): string {
-  return `${window.location.origin}/scan?t=${encodeURIComponent(token)}`;
+  // The public site, also when the class is run from the app (whose own origin is https://localhost).
+  return `${API_BASE || window.location.origin}/scan?t=${encodeURIComponent(token)}`;
 }
 
 const facultyTokens = new Map<string, string>();
