@@ -23,7 +23,9 @@ let modelCache: string | null = null;
 async function pickModel(key: string): Promise<string> {
   if (process.env.GEMINI_MODEL) return process.env.GEMINI_MODEL.replace(/^models\//, "");
   if (modelCache) return modelCache;
-  const res = await fetch(`${BASE()}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
+  const t = Date.now();
+  const res = await fetch(`${BASE()}/v1beta/models?pageSize=200`, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(8000) });
+  console.log(`AI: models list ${res.status} in ${Date.now() - t}ms`);
   if (!res.ok) throw new Error(`Gemini models list failed (${res.status})`);
   const data = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
   const usable = (data.models ?? [])
@@ -33,6 +35,7 @@ async function pickModel(key: string): Promise<string> {
   const version = (n: string) => Number(n.match(/(\d+(?:\.\d+)?)/)?.[1] ?? 0);
   usable.sort((a, b) => version(b) - version(a) || a.length - b.length);
   modelCache = usable[0] ?? "gemini-2.5-flash";
+  console.log(`AI: using ${modelCache} (of ${usable.join(", ")})`);
   return modelCache;
 }
 
@@ -70,6 +73,7 @@ export async function readTimetableAi(imageBase64: string, mime: string): Promis
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
   const model = await pickModel(key);
+  const t0 = Date.now();
   const res = await fetch(`${BASE()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -77,7 +81,9 @@ export async function readTimetableAi(imageBase64: string, mime: string): Promis
       contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data: imageBase64 } }, { text: PROMPT }] }],
       generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: SCHEMA },
     }),
+    signal: AbortSignal.timeout(50_000),
   });
+  console.log(`AI: ${model} answered ${res.status} in ${Date.now() - t0}ms`);
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     if (res.status === 404) modelCache = null; // model retired: pick again next time
