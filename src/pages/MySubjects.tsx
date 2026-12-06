@@ -305,7 +305,7 @@ function PhotoCard({ subjects, periods, busy, act }: { subjects: MySubject[]; pe
       // AI first (much more accurate); the built-in reader when AI isn't set up or fails.
       let r: TimetableRead | null = null;
       try {
-        setProgress({ msg: "Reading your timetable with AI…" });
+        setProgress({ msg: "Reading your timetable with AI… this can take up to a minute" });
         const ai = await mine.readTimetablePhoto(await photoForUpload(file));
         if (ai.slots.length) r = fromAi(ai);
       } catch (e) {
